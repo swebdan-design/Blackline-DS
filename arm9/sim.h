@@ -17,14 +17,14 @@ typedef struct {
     int mode; vec p, v, n, f; float spd;                                // p: under the wheels. n: board's up. f: which way it points
     bool fakie, vert, goofy;                                             // vert: went off a lip, so come back down on it
     vec wall; float lip, up0;                                            // the wall we left, the height of its lip, and how fast
-    float load, air_t, roll, roll_v, shove, shove_v, spin, spin_v, wind; int kicks, shoves; float roll_to, shove_to, flip_t;    // load: tail held down. roll and shove: the board turning by itself. wind: shoulders wound up before a spin
+    float load, air_t, roll, roll_v, shove, shove_v, spin, spin_v, wind; int kicks, shoves, sdir; float roll_to, shove_to, flip_t;    // load: tail held down. roll and shove: the board turning by itself. wind: shoulders wound up before a spin. sdir: a heelflip brings its shove round the other way
     int grab; float grab_t, man, man_v; int man_on;                      // man: balance, -1 to 1
     int edge; float et, bal, bal_v, gyaw; int gdir, gkind;
     bool rest, fresh; float revert;                                      // rest: standing, so do not push off by himself. fresh: grab pressed since take-off. revert: time left to swing round after a wall
     float slide, skid, kick; int flick; float flick_t;                    // slide: board turned across. skid: angle still to straighten after landing
     float lean, crouch, push_t, slam_t, land_t, still; vec body, body_v;
     float foot, face; bool ground; int climb;                            // walking
-    vec hold; float rope, want, line_t, hung; int side; float again;     // swinging
+    vec hold; float rope, want, line_t, hung; int side; float again; bool afoot;     // swinging. afoot: he let go of the board first
     vec mark, mark_f; bool has_mark;
     // the line being skated
     bool in_line; float idle; int tricks; Line now; char last[24]; float last_t; int combo_grinds;
@@ -42,6 +42,9 @@ extern Guard guard;
 extern const vec pill_at[N_PILL]; extern int pill_i; extern bool pill_on;
 extern int sky_edge0, sky_edges;                                         // the raised lines, inside edges[]
 
+#define PUSH_ON .22f                                                    // a push: the foot is on the ground between these two, out of 1
+#define PUSH_OFF .48f
+#define PUSH_TIME .72f
 typedef struct { vec p; float yaw, look, pitch, roll, off, back; } Camera;           // yaw: the way it follows. look: the way it faces
 extern Camera cam;
 void sim_init(void);

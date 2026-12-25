@@ -28,6 +28,7 @@ enum { K_FLAT, K_CURVE, K_WATER };
 typedef struct { float d; vec n; int kind, shape; } Hit;    // shape: -1 canal or street, -2 pipe
 void world_near(vec p);                 // choose the shapes and rails worth checking around p
 Hit world_hit(vec p);
+float world_roof(vec p);                // the lowest slab above p, or something very high
 void world_dirty(void);                 // the list of nearby things is out of date
 extern bool world_float;                // the bathtub rides on water
 

@@ -32,7 +32,7 @@ A skateboarding game for the Nintendo DS. Third person, one open district, simul
 | Down + Left / Right | Varial flip / Varial heel | | |
 | Up + Left / Right | 360 flip / Laser flip | | |
 
-Press Y again before the board comes round for a double. Hold L or R at the lip of a curved wall to hop out on to the street, and X to grind the coping.
+The board rolls the way you press. Riding the other way round, after a 180, left is the heelflip and right the kickflip. Press Y again before the board comes round for a double. Hold L or R at the lip of a curved wall to hop out on to the street, and X to grind the coping.
 
 ## In the district
 
@@ -64,7 +64,9 @@ or with [BlocksDS](https://blocksds.skylyrac.net) installed, `make`. Either give
     gcc -O2 -fsanitize=address,undefined -o /tmp/sim tests/sim_check.c arm9/sim.c arm9/world.c arm9/mesh.c arm9/models.c -lm && /tmp/sim
     make clean && make DEFINES=-DPROBE && python3 tests/play.py 1 50
 
-The first plays scripted and random skating without a DS. The second presses random buttons in melonDS (the libretro core; set `MELONDS_CORE`). `tests/save.py` checks saving with a virtual card.
+    gcc -O2 -o /tmp/fuzz tests/fuzz.c arm9/sim.c arm9/world.c arm9/mesh.c arm9/models.c -lm && /tmp/fuzz
+
+The last one tries every ledge, bridge and corner, and reports anywhere he gets stuck or the camera ends up inside something. The first plays scripted and random skating without a DS. The second presses random buttons in melonDS (the libretro core; set `MELONDS_CORE`). `tests/save.py` checks saving with a virtual card.
 
 ## Models
 

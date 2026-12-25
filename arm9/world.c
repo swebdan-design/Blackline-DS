@@ -95,8 +95,8 @@ Hit world_hit(vec p) {
     float X = p.x - cut_x(p.z), a = absf(X), s = X < 0 ? -1 : 1;
     if (p.z < PIPE_END) {                                               // inside the pipe, or in the wall around its mouth
         float y = p.y + CUT_R - PIPE_R, q = vsqrt(X * X + y * y);
-        if (q < PIPE_R + 1.5f || p.z < PIPE_END - 2) { float k = q > .01f ? 1 / q : 0; keep(&h, PIPE_R - q, -X * k, -y * k, 0, K_CURVE, -2); keep(&h, p.z + 34, 0, 0, 1, K_FLAT, -2); }
-        else keep(&h, p.z - PIPE_END, 0, 0, 1, K_FLAT, -2);
+        if (q < PIPE_R + .5f || p.z < PIPE_END - 2) { float k = q > .01f ? 1 / q : 0; keep(&h, PIPE_R - q, -X * k, -y * k, 0, K_CURVE, -2); keep(&h, p.z + 34, 0, 0, 1, K_FLAT, -2); }
+        else { keep(&h, p.z - PIPE_END, 0, 0, 1, K_FLAT, -2); for (int i = 0; i < n_near; i++) hit_shape(&h, &shapes[near_s[i]], near_s[i], p); }
         return h;
     }
     if (p.z < PIPE_END + 4 && a < 40) { float y = p.y + CUT_R - PIPE_R; if (X * X + y * y > PIPE_R * PIPE_R && p.y < 22) keep(&h, p.z - PIPE_END, 0, 0, 1, K_FLAT, -2); }
@@ -112,6 +112,9 @@ Hit world_hit(vec p) {
     keep(&h, 190 - p.x, -1, 0, 0, K_FLAT, -1); keep(&h, 190 + p.x, 1, 0, 0, K_FLAT, -1);
     for (int i = 0; i < n_near; i++) hit_shape(&h, &shapes[near_s[i]], near_s[i], p);
     return h;
+}
+float world_roof(vec p) {
+    float y = 1e6f; for (int i = 0; i < n_near; i++) { const Shape *s = &shapes[near_s[i]]; float lo = s->y - s->hy; if (s->type == S_BOX && lo > p.y && lo < y && absf(p.x - s->x) < s->hx + 1 && absf(p.z - s->z) < s->hz + 1) y = lo; } return y;
 }
 int edge_find(vec p, float reach, float *t, vec *at) {
     int best = -1; float bd = reach * reach;
@@ -220,8 +223,9 @@ static void bridges(void) {                                              // flus
     for (int i = 0; i < 3; i++) { float z = bridge_z[i], a = cut_x(z), y = .05f, L = CUT_LIP;
         for (int s = -1; s <= 1; s += 2) for (int j = 0; j < 5; j++) { float x = a + s * (26.4f + j * 2); m_quad(V(x, .034f, z - 2.2f), V(x + 1.1f, .034f, z - 2.2f), V(x + 1.1f, .034f, z + 2.2f), V(x, .034f, z + 2.2f), V(0, 1, 0), mat(28, 0x7FFF, 1)); }
         shape(S_BOX, a, -.45f, z, L, .5f, BRIDGE_W); m_quad(V(a - L, y, z - BRIDGE_W), V(a + L, y, z - BRIDGE_W), V(a + L, y, z + BRIDGE_W), V(a - L, y, z + BRIDGE_W), V(0, 1, 0), mat(4, 0x4508, 8)); m_quad(V(a - L, -1, z - BRIDGE_W), V(a + L, -1, z - BRIDGE_W), V(a + L, -1, z + BRIDGE_W), V(a - L, -1, z + BRIDGE_W), V(0, -1, 0), mat(0, 0x2C0A, 9));
+        for (int s = -1; s <= 1; s += 2) m_bar(V(a + s * 15.86f, -1.03f, z - BRIDGE_W), V(a + s * 15.86f, -1.03f, z + BRIDGE_W), .05f, M_EDGE);
         for (int s = -1; s <= 1; s++) m_bar(V(a - L, y + .02f, z + s * .1f + s * 4), V(a + L, y + .02f, z + s * .1f + s * 4), .05f, M_EDGE);
-        for (int e = -1; e <= 1; e += 2) { solid_box(a, z + e * BRIDGE_W, L, .3f, -1, 1.1f, mat(1, 0x0971, 10), mat(20, 0x3EDF, 37)); coping(V(a - L, 1.15f, z + e * BRIDGE_W), V(a + L, 1.15f, z + e * BRIDGE_W), E_LEDGE, .17f); } }
+        for (int e = -1; e <= 1; e += 2) { solid_box(a, z + e * BRIDGE_W, L - .8f, .3f, -1, 1.1f, mat(1, 0x0971, 10), mat(20, 0x3EDF, 37)); coping(V(a - L + .8f, 1.15f, z + e * BRIDGE_W), V(a + L - .8f, 1.15f, z + e * BRIDGE_W), E_LEDGE, .17f); } }
 }
 static void square(void) {
     const Rect *r = &SQUARE; m_quad(V(r->x0, .02f, r->z0), V(r->x1, .02f, r->z0), V(r->x1, .02f, 204), V(r->x0, .02f, 204), V(0, 1, 0), mat(7, 0x5EFF, 39)); m_quad(V(r->x0, .02f, 204), V(r->x1, .02f, 204), V(r->x1, .02f, r->z1), V(r->x0, .02f, r->z1), V(0, 1, 0), mat(7, 0x5EFF, 39));
