@@ -187,7 +187,7 @@ static void ground(void) {
 #define SLAB(d0, d1, e0, e1, y, m) m_quad(V(d0, y, z), V(d1, y, z), V(e1, y, z1), V(e0, y, z1), V(0, 1, 0), m)
         for (int s = -1; s <= 1; s += 2) {
             Mat road = mat(4, 0x58A8, 1), kerb = mat(11, 0x4E5F, 2);
-            SLAB(a + s * 25, a + s * 90, b + s * 25, b + s * 90, 0, road); SLAB(a + s * 90, a + s * 230, b + s * 90, b + s * 230, 0, road);
+            float low = (s > 0 ? z1 > SQUARE.z0 && z < SQUARE.z1 : z1 > TANKS.z0 && z < TANKS.z1) ? -.2f : 0; SLAB(a + s * 25, a + s * 90, b + s * 25, b + s * 90, low, road); SLAB(a + s * 90, a + s * 230, b + s * 90, b + s * 230, low, road);
             SLAB(a + s * 16, a + s * 25, b + s * 16, b + s * 25, .02f, kerb);
             if (z < PIPE_END) continue;
             SLAB(a + s * .5f, a + s * CUT_F, b + s * .5f, b + s * CUT_F, -CUT_R, mat(16, j ? 0x5EC6 : 0x6B07, 32 + j));
@@ -215,7 +215,7 @@ static void bridges(void) {                                              // flus
         for (int e = -1; e <= 1; e += 2) { solid_box(a, z + e * BRIDGE_W, L, .3f, -1, 1.1f, mat(1, 0x0971, 10), mat(20, 0x3EDF, 37)); coping(V(a - L, 1.15f, z + e * BRIDGE_W), V(a + L, 1.15f, z + e * BRIDGE_W), E_LEDGE, .17f); } }
 }
 static void square(void) {
-    const Rect *r = &SQUARE; m_quad(V(r->x0, .04f, r->z0), V(r->x1, .04f, r->z0), V(r->x1, .04f, 204), V(r->x0, .04f, 204), V(0, 1, 0), mat(10, 0x5EFF, 39)); m_quad(V(r->x0, .04f, 204), V(r->x1, .04f, 204), V(r->x1, .04f, r->z1), V(r->x0, .04f, r->z1), V(0, 1, 0), mat(10, 0x5EFF, 39));
+    const Rect *r = &SQUARE; m_quad(V(r->x0, .02f, r->z0), V(r->x1, .02f, r->z0), V(r->x1, .02f, 204), V(r->x0, .02f, 204), V(0, 1, 0), mat(10, 0x5EFF, 39)); m_quad(V(r->x0, .02f, 204), V(r->x1, .02f, 204), V(r->x1, .02f, r->z1), V(r->x0, .02f, r->z1), V(0, 1, 0), mat(10, 0x5EFF, 39));
     ledge(46, 178, 1.2f, 11, 0, 1.2f, 12); ledge(56, 206, 3, 7, 0, .8f, 14); ledge(47, 228, 1.2f, 9, 0, 1.2f, 12); ledge(62, 244, 8, 1.2f, 0, 1, 14);
     // the steps: four terraces with a bank up one side and a rail down the other
     for (int i = 0; i < 4; i++) { float w = 20 - i * 1.7f, y = .8f * (i + 1); ledge(90, 172, w, w * .62f, i ? y - .8f : 0, .8f, i & 1 ? 12 : 14); }
@@ -224,7 +224,7 @@ static void square(void) {
     quarter(80, 224, 15, -1, 5, 42); quarter(96, 224, 15, 1, 5, 42); { Shape *s = shape(S_PYRAMID, 56, 0, 226, 5, 1.4f, 5); s->a = 2; s->b = 1 / vsqrt(5); s->r = 6; vec T[4], B[4]; for (int i = 0; i < 4; i++) { float sx = i == 0 || i == 3 ? -1 : 1, sz = i < 2 ? -1 : 1; B[i] = V(56 + sx * 5, .05f, 226 + sz * 5); T[i] = V(56 + sx * 2.2f, 1.4f, 226 + sz * 2.2f); } m_quad(T[0], T[1], T[2], T[3], V(0, 1, 0), mat(24, 0x3EDF, 41)); static const uint8_t t[4] = {8, 20, 24, 6}; static const int8_t N[4][2] = {{0, -1}, {1, 0}, {0, 1}, {-1, 0}}; for (int i = 0; i < 4; i++) m_quad(B[i], B[(i + 1) & 3], T[(i + 1) & 3], T[i], V(N[i][0], 1, N[i][1]), mat(t[i], 0x3A9F, 41)); }
 }
 static void tanks(void) {
-    const Rect *r = &TANKS; m_quad(V(r->x0, .04f, r->z0), V(r->x1, .04f, r->z0), V(r->x1, .04f, r->z1), V(r->x0, .04f, r->z1), V(0, 1, 0), mat(8, 0x6A6C, 39));
+    const Rect *r = &TANKS; m_quad(V(r->x0, .02f, r->z0), V(r->x1, .02f, r->z0), V(r->x1, .02f, r->z1), V(r->x0, .02f, r->z1), V(0, 1, 0), mat(8, 0x6A6C, 39));
     bowl(-62, 342, 13, 42); bowl(-96, 366, 15, 42); bowl(-60, 392, 14, 42);
     ramp(-41, 342, 6.2f, 4, 5.2f, 0, 0, mat(17, 0x3EDF, 40), 11); ramp(-62, 366, 4, 11.5f, 5.2f, 5.2f, 1, mat(20, 0x3EDF, 40), 11); ramp(-79, 356, 5.5f, 4, 5.2f, 5.2f, 0, mat(20, 0x3EDF, 40), 11);
     rail(V(-62, 6.6f, 357), V(-62, 6.6f, 375), 5.2f, 5.2f); ledge(-44, 414, 1.2f, 8, 0, 1.1f, 12);

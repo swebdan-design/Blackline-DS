@@ -26,7 +26,7 @@ static void build(int kind) {
     float a = atan2f(sk.f.x, sk.f.z); a = floorf(a / (PI / 2) + .5f) * PI / 2; vec p = vadd(sk.p, V(sinf(a) * 7, 1, cosf(a) * 7)); world_near(p); Hit h = world_hit(p); if ((sk.mode != M_ROLL && sk.mode != M_WALK) || h.n.y < .97f || h.d > 1.6f || h.d < .4f) { ui_say("NEEDS FLAT GROUND AHEAD"); return; }
     prop_place(i, kind, p.x, p.y - h.d, p.z, kind == P_BARRIER ? a : a); ui_page = UI_PLAY; ui_say(kind == P_PLANK ? "PLANK DOWN" : kind == P_BARRIER ? "BARRIER DOWN" : "CONE DOWN");
 }
-static void leave(void) { ui_page = UI_PLAY; save_now(); }
+static void leave(void) { ui_page = UI_PLAY; note_t = 0; save_now(); }
 void ui_step(uint32_t dn) {
     if (note_t > 0) note_t -= 1 / 30.f;
     if (ui_page == UI_PLAY) { if (dn & B_START) { ui_page = UI_MENU; cur[UI_MENU] = 0; } return; }
@@ -53,7 +53,7 @@ static void deck(float cx, float cy, float a, float roll) {
     at_(q, p, N * 2, cx, cy, a, 1); d_poly(q, N * 2, lit ? under ? 7 : 5 : 0); if (under && !lit) for (int y = (int)cy - 80; y < cy + 80; y++) if (y >= 0 && y < 192) { uint8_t *r = buf + y * 256; for (int i = 0; i < N * 2; i++) { (void)i; } float ca = cosf(-a), sa = sinf(-a); for (int x = y & 1; x < 256; x += 2) { float X = (x - cx) * ca - (y - cy) * sa, Y = (x - cx) * sa + (y - cy) * ca; if (absf(X) < L - 10 && absf(Y) < h) r[x] = 1; } }
     d_loop(q, N * 2, FG, 2); float ca = cosf(a), sa = sinf(a);
 #define PT(X, Y) (int)(cx + (X) * ca - (Y) * sa), (int)(cy + (X) * sa + (Y) * ca)
-    if (!under) { for (int i = 0; i < 110; i++) { float x = (hashf(i, 1, 1) - .5f) * L * 1.7f, y = (hashf(i, 2, 1) - .5f) * h * 1.6f; d_dot(PT(x, y), FG); } for (int z = -1; z <= 1; z += 2) for (int e = -5; e <= 5; e += 10) for (int f = -5; f <= 5; f += 10) d_circ(PT(z * 52 + f, e * w), 1, FG); }
+    if (!under) { { static int8_t gr[110][2]; if (!gr[0][0]) for (int i = 0; i < 110; i++) { gr[i][0] = (int8_t)((hashf(i, 1, 1) - .5f) * L * 1.7f) | 1; gr[i][1] = (int8_t)((hashf(i, 2, 1) - .5f) * 100); } int c = (int)(ca * 256), s = (int)(sa * 256), k = (int)(h * 1.6f * 2.56f); for (int i = 0; i < 110; i++) { int x = gr[i][0], y = gr[i][1] * k >> 8; d_dot((int)cx + ((x * c - y * s) >> 8), (int)cy + ((x * s + y * c) >> 8), FG); } } for (int z = -1; z <= 1; z += 2) for (int e = -5; e <= 5; e += 10) for (int f = -5; f <= 5; f += 10) d_circ(PT(z * 52 + f, e * w), 1, FG); }
     else for (int z = -52; z <= 52; z += 104) { d_line(PT(z, -h - 3), PT(z, h + 3), FG, 5); for (int e = -1; e <= 1; e += 2) { float u[4][2] = {{z - 9, e * (h - 2) - 5}, {z + 9, e * (h - 2) - 5}, {z + 9, e * (h - 2) + 5}, {z - 9, e * (h - 2) + 5}}, o[4][2]; at_(o, u, 4, cx, cy, a, 1); d_poly(o, 4, FG); } }
 }
 static void shoe(float cx, float cy, float a) {
@@ -79,11 +79,14 @@ static void riding(float t) {
 }
 #define MX(z) (int)(((z) + 30) * .382f)
 #define MY(x) (int)(96 - (x) * .36f)
-static void map(void) {
+static void map_base(void) {
     for (int i = 0; i < n_tower; i++) { const Tower *w = &towers[i]; int x = MX(w->z - w->hz), y = MY(w->x + w->hx); d_frame(x, y, MX(w->z + w->hz) - x, MY(w->x - w->hx) - y, FG); }
     for (int x = 0; x < 256; x++) { float z = x / .382f - 30, c = cut_x(z); int a = MY(c + 16), b = MY(c - 16); if (!lit) { bool wet = flooded(z); for (int y = a; y <= b; y++) d_dot(x, y, wet ? (x + y) & 1 : ((x & 1) + (y & 1) * 2) == 0); } d_dot(x, a, FG); d_dot(x, b, FG); }
     const Rect *r[2] = {&SQUARE, &TANKS}; for (int i = 0; i < 2; i++) { int x = MX(r[i]->z0), y = MY(r[i]->x1), w = MX(r[i]->z1) - x, h = MY(r[i]->x0) - y; d_rect(x, y, w, h, BGC); d_frame(x, y, w, h, FG); d_mid(i ? "TANKS" : "SQUARE", x + w / 2, y + h / 2 - 3, FG); }
     for (int i = 0; i < N_VALVE; i++) if (!valve_open[i]) { int x = MX(valve_at[i].z), y = MY(valve_at[i].x); d_circ(x, y, 4, BGC); d_circ(x, y, 3, FG); d_circ(x, y, 1, BGC); }
+}
+static void map(void) {                                                   // the streets are drawn once and kept
+    static uint8_t base[256 * 192]; static int made = -1; int k = 1 + lit * 8 + (valve_open[0] | valve_open[1] << 1 | valve_open[2] << 2) * 16; if (k != made) { made = k; map_base(); memcpy(base, buf, sizeof buf); } else memcpy(buf, base, sizeof buf);
     if (sk.has_mark) { int x = MX(sk.mark.z), y = MY(sk.mark.x); d_line(x, y, x, y - 8, FG, 1); d_rect(x, y - 8, 6, 4, FG); }
     if (guard.state >= 0) { int x = MX(guard.p.z), y = MY(guard.p.x); d_rect(x - 2, y - 2, 5, 5, BGC); d_rect(x - 1, y - 1, 3, 3, FG); }
     static const float A[4][2] = {{0, -8}, {6, 7}, {0, 4}, {-6, 7}}; float q[4][2], a = atan2f(sk.f.x, sk.f.z); a = PI / 2 - a; at_(q, A, 4, MX(sk.p.z), MY(sk.p.x), a, 1.6f); d_poly(q, 4, BGC); at_(q, A, 4, MX(sk.p.z), MY(sk.p.x), a, 1); d_poly(q, 4, lit ? 3 : 1);
@@ -92,7 +95,7 @@ static void map(void) {
     if (sk.valve) { d_rect(30, 74, 196, 44, BGC); d_frame(30, 74, 196, 44, FG); d_mid("TAP L AND R TO TURN THE VALVE", 128, 82, FG); d_frame(48, 98, 160, 10, FG); d_rect(50, 100, (int)(156 * sk.valve_u), 6, FG); }
     d_mid(sk.mode == M_SWING ? "LET GO OF R ON THE WAY UP" : cheat[C_SPIDER] ? "HOLD R TO SWING   Y BOARD   B JUMP" : "A RUN   B JUMP   Y BOARD   L R LOOK", 128, 182, FG);
 }
-static void row(int i, int n, const char *s, const char *v, bool on) { int step = n > 6 ? 17 : 24, y = 40 + i * step; if (on) d_rect(14, y - 4, 228, step - 2, FG); int c = on ? BGC : FG; if (n > 6) d_text(s, 24, y + 1, c, 1); else d_text(s, 24, y - 1, c, 2); if (v) d_text(v, 234 - d_width(v), n > 6 ? y + 1 : y + 3, c, 1); }
+static void row(int i, int n, const char *s, const char *v, bool on) { int step = 23, y = 38 + i * step; if (on) d_rect(14, y - 4, 228, step - 2, FG); int c = on ? BGC : FG; if (n > 6) d_text(s, 24, y + 1, c, 1); else d_text(s, 24, y - 1, c, 2); if (v) d_text(v, 234 - d_width(v), n > 6 ? y + 1 : y + 3, c, 1); }
 static void foot(const char *s) { d_mid(note_t > 0 ? note : s, 128, 181, FG); }
 static void menus(void) {
     int c = cur[ui_page], n = count(ui_page); char b[24]; static const char *const T[] = {"", "", "Blackline", "Ride", "Lines", "Move it", "Options", "Cheats"}; d_deco(T[ui_page], 128, 9, 20, 2, FG, 6); static const char *const vol_[5] = {"OFF", "1", "2", "3", "4"};
@@ -110,8 +113,8 @@ static void title(float t) {
     d_frame(4, 4, 248, 184, 1); deck(128, 58, sinf(t * .5f) * .08f, 0); if ((int)(t * 1.5f) & 1) d_mid("PRESS A", 128, 98, 1);
     static const char *const L[][2] = {{"A", "PUSH"}, {"HOLD B", "LOAD, THEN UP LEFT RIGHT OR Y"}, {"L R", "LEAN, SPIN, BALANCE. BOTH: GRAB"}, {"Y", "OFF AND ON THE BOARD"}, {"START", "RIDES, OPTIONS, CHEATS"}}; for (int i = 0; i < 5; i++) { d_text(L[i][0], 62 - d_width(L[i][0]), 116 + i * 13, 1, 1); d_text(L[i][1], 70, 116 + i * 13, 1, 1); }
 }
-void ui_draw(float t) {
+void ui_draw(float t) {                                                  // drawn on one picture, sent on the next
+    static bool sent = true; if (!sent) { sent = true; DC_FlushRange(buf, sizeof buf); dmaCopyWords(3, buf, BG_GFX_SUB, sizeof buf); return; } sent = false;
     pad = (Pad){buf, 256, 192}; lit = sk.loud > 0; d_clear(BGC);
-    if (ui_page == UI_TITLE) title(t); else if (ui_page != UI_PLAY) menus(); else { if ((sk.mode == M_WALK || sk.mode == M_SWING) && sk.ask != 1) map(); else riding(t); if (note_t > 0) { int w = d_width(note) + 16; d_rect(128 - w / 2, 130, w, 15, FG); d_mid(note, 128, 134, BGC); } }
-    DC_FlushRange(buf, sizeof buf); dmaCopyWords(3, buf, BG_GFX_SUB, sizeof buf);
+    if (ui_page == UI_TITLE) title(t); else if (ui_page != UI_PLAY) menus(); else { if ((sk.mode == M_WALK || sk.mode == M_SWING) && sk.ask != 1) map(); else riding(t); if (note_t > 0 && sk.ask != 1) { int w = d_width(note) + 16; d_rect(128 - w / 2, 130, w, 15, FG); d_mid(note, 128, 134, BGC); } }
 }

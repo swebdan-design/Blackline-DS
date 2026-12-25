@@ -210,16 +210,17 @@ static void swing_try(void) {
 }
 static void swing_go(void) { float s = vlen(V(sk.v.x, 0, sk.v.z)); bool foot = on_foot_swing; vec v = sk.v; sk.f = s > 1 ? vnorm(V(v.x, 0, v.z)) : sk.f; if (v.y > -6) { float k = s > 1 ? minf(1.12f, 60 / s) : 1; v = V(v.x * k, minf(maxf(v.y, 0) * 1.05f + 9, 32), v.z * k); } if (foot) { sk.mode = M_WALK; sk.ground = false; sk.v = v; sk.face = atan2f(sk.f.x, sk.f.z); } else to_air(v); sk.again = .22f; sk.ev |= EV_LETGO; }
 static void swing(void) {
+    bool go = !HR;
     if (sk.line_t < 1) { sk.line_t = minf(1, sk.line_t + DT * 6.5f); sk.v.y -= 32 * DT; sk.p = vmad(sk.p, sk.v, DT); if (sk.line_t >= 1) { vec d = vsub(V(sk.p.x, sk.p.y + HAND, sk.p.z), sk.wall); sk.rope = vlen(d) * 1.01f; if (sk.want > sk.rope) sk.want = sk.rope; } }
     else {
         float v = vlen(sk.v), in = pad_x(); vec r = V(sk.f.z, 0, -sk.f.x); sk.v.y -= 40 * DT; if (v < (HU ? 58 : 44)) { float a = v < 26 && !HD ? 34 : HU ? 17 : HD ? -14 : 6; sk.v = vmad(sk.v, sk.f, a * DT); } sk.v = vmad(sk.v, r, in * 26 * DT);
         sk.rope += (sk.want - sk.rope) * minf(1, DT * 3.4f); sk.p = vmad(sk.p, sk.v, DT); vec d = vsub(V(sk.p.x, sk.p.y + HAND, sk.p.z), sk.wall); float D = vlen(d);
         if (D > sk.rope) { vec u = vmul(d, 1 / D); sk.p = vmad(sk.p, u, sk.rope - D); float o = dot(sk.v, u); if (o > 0) { float was = vlen(sk.v); sk.v = vmad(sk.v, u, -o); float now = vlen(sk.v); if (now > 1) sk.v = vmul(sk.v, minf(1.25f, 1 + (was / now - 1) * .8f)); } }
         sk.hung += DT; float s = vlen(V(sk.v.x, 0, sk.v.z)), ahead = dot(vsub(sk.p, sk.wall), sk.f); if (s > 5) { vec q = V(sk.v.x / s, 0, sk.v.z / s); if (dot(q, sk.f) > 0) sk.f = vnorm(vlerp(sk.f, q, minf(1, DT * 7))); }
-        if ((ahead > 0 && (sk.v.y > 0 ? sk.p.y + HAND > sk.hold.y - sk.rope * .6f || s < 9 : s < 9)) || sk.hung > 2.6f) { swing_go(); return; }
+        if ((ahead > 0 && (sk.v.y > 0 ? sk.p.y + HAND > sk.hold.y - sk.rope * .6f || s < 9 : s < 9)) || sk.hung > 2.6f) go = true;
     }
-    if (!HR) { swing_go(); return; }
-    Hit h = world_hit(sk.p); if (h.d < .5f) { sk.p = vmad(sk.p, h.n, .5f - h.d); float o = dot(sk.v, h.n); if (o < 0) sk.v = vmad(sk.v, h.n, -o); if (h.n.y > .6f && sk.v.y < 1 && sk.hung > .3f && vlen(sk.v) < 14) swing_go(); }
+    Hit h = world_hit(sk.p); if (h.d < .5f) { sk.p = vmad(sk.p, h.n, .5f - h.d); float o = dot(sk.v, h.n); if (o < 0) sk.v = vmad(sk.v, h.n, -o); if (h.n.y > .6f && sk.v.y < 1 && sk.hung > .3f && vlen(sk.v) < 14) go = true; }
+    if (go) swing_go();
 }
 
 // ---------------------------------------------------------------- falling over, and on foot
@@ -254,7 +255,8 @@ static vec bend(const float (*c)[3], int i, float f) {
     float o[3]; for (int k = 0; k < 3; k++) { float a = c[i - 1][k], b = c[i][k], d = c[i + 1][k], e = c[i + 2][k]; o[k] = .5f * (2 * b + (d - a) * f + (2 * a - 5 * b + 4 * d - e) * f * f + (3 * b - a - 3 * d + e) * f * f * f); }
     return V(o[0], o[1], o[2]);
 }
-static void sky_rail(vec a, vec b) { if (n_edge < MAX_EDGE && vlen(vsub(a, b)) > .5f) edges[n_edge++] = (Edge){a, b, E_LINE, 255, 1}; }
+static void sky_rail(vec a, vec b) { for (int i = 0; i <= 8; i++) { vec m = vlerp(a, b, i / 8.f); world_near(m); if (world_hit(m).d < .3f) return; }        // never through a wall
+    if (n_edge < MAX_EDGE && vlen(vsub(a, b)) > .5f) edges[n_edge++] = (Edge){a, b, E_LINE, 255, 1}; }
 void loud_start(void) {
     if (sk.loud > 0) return;
     static const float c[13][3] = {{0, -5.5f, 128}, {3, -5.2f, 150}, {4, -3, 172}, {8, 3, 194}, {0, 10, 216}, {-13, 16, 238}, {-15, 20, 260}, {0, 20, 282}, {14, 15, 304}, {17, 9, 326}, {17, 2, 348}, {4, -3, 372}, {0, -5, 396}};
@@ -313,7 +315,8 @@ void cam_step(void) {
     float big = cheat[C_GIANT] ? 2.1f : 1, back = (sk.mode == M_SWING ? 9 : 6.3f) * big + (LOUD ? 1.2f : 0), up = 2.9f * big; vec v = sk.mode == M_AIR || sk.mode == M_SWING || sk.mode == M_WALK || sk.mode == M_SLAM || sk.mode == M_WALL ? sk.v : vmul(sk.f, sk.spd); float s = vsqrt(v.x * v.x + v.z * v.z);
     if (s > .8f && sk.mode != M_SLAM) { float d = wrapf(atan2f(v.x, v.z) - cam.yaw), rate = minf(3.2f, .5f + s * .4f); if (absf(d) > 2.1f) rate = sk.n.y < .95f || sk.vert ? .35f : sk.mode == M_WALK ? 0 : 1.5f; else if (sk.vert) rate *= .5f; if (sk.mode == M_WALK) rate *= .5f; cam.yaw = wrapf(cam.yaw + d * minf(1, rate * DT)); }
     if (sk.mode == M_WALK && !sk.valve) cam.yaw += ((HR && !cheat[C_SPIDER] ? 1 : 0) - (HL ? 1 : 0)) * 2.2f * DT;
-    vec to = V(sk.p.x - sinf(cam.yaw) * back, sk.p.y + up, sk.p.z - cosf(cam.yaw) * back); if (sk.vert && sk.p.y > sk.lip) to.y = sk.lip + 1.4f + (sk.p.y - sk.lip) * .55f;
+    vec to = V(sk.p.x - sinf(cam.yaw) * back, sk.p.y + up, sk.p.z - cosf(cam.yaw) * back); if (sk.mode == M_WALL) to = vmad(to, sk.wall, 5);                    // stand off the wall, clear of signs and awnings
+    if (sk.vert && sk.p.y > sk.lip) to.y = sk.lip + 1.4f + (sk.p.y - sk.lip) * .55f;
     cam.p.x += (to.x - cam.p.x) * minf(1, DT * 11); cam.p.z += (to.z - cam.p.z) * minf(1, DT * 11); cam.p.y += (to.y - cam.p.y) * minf(1, DT * 6.5f);
     Hit h = world_hit(cam.p); if (h.d < .8f && vlen(vsub(cam.p, sk.p)) < 26) cam.p = vmad(cam.p, h.n, .8f - h.d);
     vec d = V(sk.p.x + sinf(cam.yaw) * 1.5f - cam.p.x, sk.p.y + 1.5f * big - cam.p.y, sk.p.z + cosf(cam.yaw) * 1.5f - cam.p.z); float yaw = atan2f(d.x, d.z), pitch = atan2f(d.y, vsqrt(d.x * d.x + d.z * d.z)); static float lookp; lookp += (clampf(pitch * .8f, -.75f, .6f) - lookp) * minf(1, DT * 9); cam.pitch = lookp; cam.roll += (-sk.lean * .035f - cam.roll) * .1f; cam.look = yaw;

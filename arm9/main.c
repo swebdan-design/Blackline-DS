@@ -8,7 +8,9 @@ volatile int32_t dbg[64] __attribute__((aligned(32)));                  // read 
 static volatile uint32_t frames; static void vbl(void) { frames++; audio_tick(); }
 static uint32_t keys(uint32_t k) { static const uint16_t m[12][2] = {{KEY_A, B_A}, {KEY_B, B_B}, {KEY_X, B_X}, {KEY_Y, B_Y}, {KEY_L, B_L}, {KEY_R, B_R}, {KEY_UP, B_UP}, {KEY_DOWN, B_DOWN}, {KEY_LEFT, B_LEFT}, {KEY_RIGHT, B_RIGHT}, {KEY_SELECT, B_SELECT}, {KEY_START, B_START}}; uint32_t r = 0; for (int i = 0; i < 12; i++) if (k & m[i][0]) r |= m[i][1]; return r; }
 #ifdef PROBE                                                            // tests only: be put somewhere
+#define dbg ((volatile int32_t *)memUncached((void *)dbg))
 static void probe(void) { if (!dbg[32]) return; if (dbg[32] == 1) { sk.p = V(dbg[33] / 16.f, dbg[34] / 16.f, dbg[35] / 16.f); float a = dbg[36] / 1000.f; sk.f = V(sinf(a), 0, cosf(a)); sk.face = a; sk.n = V(0, 1, 0); sk.spd = dbg[37] / 16.f; sk.v = vmul(sk.f, sk.spd); sk.mode = dbg[38]; sk.vert = false; sk.ground = sk.mode == M_WALK; cam.yaw = a; cam.p = vadd(vmad(sk.p, sk.f, -6.3f), V(0, 2.9f, 0)); world_dirty(); } if (dbg[32] == 2) cheat[dbg[33]] = dbg[34]; if (dbg[32] == 3) ride = dbg[33]; dbg[32] = 0; }
+#undef dbg
 #endif
 int main(void) {
     soundEnable(); render_init(); ui_init(); sim_init(); save_init(); audio_init(); irqSet(IRQ_VBLANK, vbl); irqEnable(IRQ_VBLANK); cpuStartTiming(0);
@@ -28,9 +30,9 @@ int main(void) {
 #ifdef PROBE
         if (frames == last) { while (GFX_STATUS & BIT(27)) if (GFX_VERTEX_RAM_USAGE) break; dbg[19] = GFX_VERTEX_RAM_USAGE; dbg[20] = GFX_POLYGON_RAM_USAGE; if (dbg[19] > dbg[21]) dbg[21] = dbg[19]; if (dbg[20] > dbg[22]) dbg[22] = dbg[20]; }
 #endif
-        uint32_t f = 0, g = 0, h = cpuGetTiming(); n++; if (!was || (n & 3) == 0) ui_draw(t); uint32_t i = cpuGetTiming();
+        uint32_t f = 0, g = 0, h = cpuGetTiming(); n++; if (!was || (n & 1)) ui_draw(t); uint32_t i = cpuGetTiming();
         if (!was) { while (frames == last) swiWaitForVBlank(); f = cpuGetTiming(); ink_pass(ui_page == UI_TITLE); g = cpuGetTiming(); }        // the capture needs one full refresh
         dbg[0] = d; dbg[1] = b - a; dbg[2] = e - b; dbg[3] = g - f; dbg[4] = i - h; dbg[5]++; if (d > (uint32_t)rate) dbg[6]++; dbg[7] = sk.mode; dbg[8] = (int)(sk.p.x * 16); dbg[9] = (int)(sk.p.y * 16); dbg[10] = (int)(sk.p.z * 16); dbg[11] = (int)(sk.spd * 16); dbg[12] = ui_page; dbg[13] = ride; dbg[14] = sk.tricks; dbg[15] = (int)(sk.loud * 16); dbg[16] = sk.ask; dbg[17] = full_colour; dbg[18] = guard.state;
-        DC_FlushRange((void *)dbg, sizeof dbg);
+        DC_FlushRange((void *)dbg, 128);
     }
 }

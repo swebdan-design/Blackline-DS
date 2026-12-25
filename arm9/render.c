@@ -65,7 +65,7 @@ static uint32_t *compile(const Quad *q, int n, const int o[3], bool loud) {
     for (int i = 0; i < n; i++, q++) {
         if (q->tex != tx || q->id != id) {
             if (q->tex != tx) { op(OP_TEX); word(q->tex ? tex_word[q->tex] : 0); if (q->tex) { op(OP_PAL); word(pal_at[q->tex][loud]); } }
-            tx = q->tex; id = q->id; op(OP_POLY); word(POLY_ALPHA(31) | POLY_CULL_BACK | POLY_ID(id) | POLY_FOG); op(OP_BEGIN); word(GL_QUADS);
+            tx = q->tex; id = q->id; op(OP_POLY); word(POLY_ALPHA(31) | POLY_CULL_FRONT | POLY_ID(id) | POLY_FOG); op(OP_BEGIN); word(GL_QUADS);
         }
         op(OP_COLOR); word(loud ? q->loud : tx ? 0x7FFF : G(q->ink));
         for (int k = 0; k < 4; k++) { if (tx) { op(OP_UV); word((uint16_t)(q->uv[k][0] * 128) | (uint32_t)(uint16_t)(q->uv[k][1] * 128) << 16); } int x = (q->v[k][0] - o[0]) * 16, y = (q->v[k][1] - o[1]) * 16, z = (q->v[k][2] - o[2]) * 16; op(OP_V16); word((uint16_t)x | (uint32_t)(uint16_t)y << 16); word((uint16_t)z); }
@@ -73,8 +73,8 @@ static uint32_t *compile(const Quad *q, int n, const int o[3], bool loud) {
     dl[0] = dl_n - 1; uint32_t *r = realloc(dl, dl_n * 4); if (!r) r = dl; DC_FlushRange(r, dl_n * 4); return r;
 }
 typedef struct { int o[3]; float x, y, z, hx, hz; uint32_t *l[2]; uint16_t n; } Chunk;
-#define MAX_CHUNK 90
-static Chunk chunk[MAX_CHUNK]; static int n_chunk;
+#define MAX_CHUNK 140
+static Chunk chunk[MAX_CHUNK]; static int n_chunk, n_city;
 static int key(const Quad *q) { int x = (q->v[0][0] + q->v[2][0]) / 2, z = (q->v[0][2] + q->v[2][2]) / 2, X = x < -88 * 16 ? 0 : x < -26 * 16 ? 1 : x < 27 * 16 ? 2 : x < 90 * 16 ? 3 : 4; return (z + 640) / 640 * 8 + X; }
 static int by_place(const void *a, const void *b) { int k = key(a) - key(b); return k ? k : by_look(a, b); }
 static void chunks(void) {
@@ -92,14 +92,25 @@ Model model_raw(void) {
     for (int i = 0; i < n_pool; i++) for (int k = 0; k < 4; k++) { const int16_t *v = pool[i].v[k]; op(OP_V16); word((uint16_t)(v[0] * 16) | (uint32_t)(uint16_t)(v[1] * 16) << 16); word((uint16_t)(v[2] * 16)); }
     dl[0] = dl_n - 1; n_pool = 0; DC_FlushRange(dl, dl_n * 4); return (Model){dl, dl};
 }
+// lines on the ground, or the rails they turn into when Loud: drawn with the city, made again only when they change
+static void ribbon(vec a, vec b, float w, bool rail, uint16_t c) { vec d = vsub(b, a); float l = vlen(d); if (l < .05f) return; vec s = rail && absf(d.y) > l * .9f ? V(1, 0, 0) : vnorm(V(d.z, 0, -d.x)), u = V(0, 1, 0); s = vmul(s, w); Mat m = mat(31, c, 45); m_quad(vadd(a, s), vadd(b, s), vsub(b, s), vsub(a, s), u, m); if (rail) { m_quad(vadd(a, s), vadd(b, s), vsub(b, s), vsub(a, s), V(0, -1, 0), m); u = V(0, w, 0); m_quad(vadd(a, u), vadd(b, u), vsub(b, u), vsub(a, u), s, m); m_quad(vadd(a, u), vadd(b, u), vsub(b, u), vsub(a, u), vmul(s, -1), m); } }
+static void lines_make(void) {
+    static int made = -1; int k = sk.loud > 0 ? 1 << 20 : 0; for (int i = 0; i < N_LINE; i++) k += (lines[i].n * 7 + lines[i].tricks * 131) * (i + 1) + lines[i].p[0][2]; if (k == made) return; made = k;
+    for (int i = n_city; i < n_chunk; i++) { free(chunk[i].l[0]); free(chunk[i].l[1]); } n_chunk = n_city; n_pool = 0; m_sink(collect);
+    static const uint16_t col[4] = {0x7FFF, 0x03FF, 0x451F, 0x7FE5};
+    if (sk.loud > 0) for (int i = 0; i < sky_edges; i++) ribbon(edges[sky_edge0 + i].a, edges[sky_edge0 + i].b, .17f, true, col[i < 59 ? 0 : 1 + i / 40 % 3]);
+    else for (int i = 0; i < N_LINE; i++) for (int k = 1; k < lines[i].n; k++) { const int16_t *a = lines[i].p[k - 1], *b = lines[i].p[k]; ribbon(V(a[0] / 32.f, a[1] / 32.f + .12f, a[2] / 32.f), V(b[0] / 32.f, b[1] / 32.f + .12f, b[2] / 32.f), .1f, false, col[1]); }
+    chunks(); free(pool); pool = 0; cap_pool = n_pool = 0;
+}
 void model_begin(void) { n_pool = 0; m_sink(collect); }
 Model model_end(void) { static const int o[3] = {0, 0, 0}; qsort(pool, n_pool, sizeof *pool, by_look); Model m = {compile(pool, n_pool, o, false), compile(pool, n_pool, o, true)}; n_pool = 0; return m; }
 
+static uint32_t *sky_l[2]; static uint32_t *sky_make(bool loud);
 // ---------------------------------------------------------------- set-up
 static uint32_t inktab[2][8][32] __attribute__((section(".dtcm"))); static uint8_t *page; static int shown, bg;
 void render_init(void) {
     videoSetMode(MODE_5_3D); vramSetBankB(VRAM_B_LCD); vramSetBankD(VRAM_D_MAIN_BG_0x06000000); textures();
-    world_build(collect); chunks(); skater_models(); free(pool); pool = 0; cap_pool = 0;
+    world_build(collect); chunks(); n_city = n_chunk; for (int i = 0; i < 2; i++) sky_l[i] = sky_make(i); skater_models(); free(pool); pool = 0; cap_pool = 0;
     glInit(); GFX_CONTROL = GL_TEXTURE_2D | GL_OUTLINE | GL_BLEND | GL_FOG | 8 << 8; glClearPolyID(63); glClearDepth(0x7FFF); glViewport(0, 0, 255, 191); GFX_ALPHA_TEST = 0;
     for (int i = 0; i < 32; i++) GFX_FOG_TABLE[i] = i * i * 118 / 961; GFX_FOG_OFFSET = 34;
     float n = .45f / 16, f = 700.f / 16; MATRIX_CONTROL = GL_PROJECTION; int32_t m[16] = {(int)(FOCAL / 128 * 4096), 0, 0, 0, 0, (int)(FOCAL / 96 * 4096), 0, 0, 0, 0, (int)(-(f + n) / (f - n) * 4096), -4096, 0, 0, (int)(-2 * f * n / (f - n) * 4096), 0}; for (int i = 0; i < 16; i++) MATRIX_LOAD4x4 = m[i]; MATRIX_CONTROL = GL_MODELVIEW;
@@ -128,15 +139,16 @@ void ink_pass(bool title) {
 
 // ---------------------------------------------------------------- where things are drawn
 static int32_t view[9];
+static void load(const int32_t r[9], float x, float y, float z);
 static void load(const int32_t r[9], float x, float y, float z) {
     vec d = V(x - eye.x, y - eye.y, z - eye.z); for (int i = 0; i < 9; i++) MATRIX_LOAD4x3 = r[i];
     MATRIX_LOAD4x3 = (int32_t)(dot(d, eye_r) * 256); MATRIX_LOAD4x3 = (int32_t)(dot(d, eye_u) * 256); MATRIX_LOAD4x3 = (int32_t)(-dot(d, eye_f) * 256);
 }
 static vec org;
 void at_world(vec o) { org = o; load(view, o.x, o.y, o.z); }
-void at_basis(vec p, vec r, vec n, vec f, float s) { int32_t m[9]; const vec *a[3] = {&r, &n, &f}; float k = 4096 * s; for (int i = 0; i < 3; i++) { m[i * 3] = (int32_t)(dot(*a[i], eye_r) * k); m[i * 3 + 1] = (int32_t)(dot(*a[i], eye_u) * k); m[i * 3 + 2] = (int32_t)(-dot(*a[i], eye_f) * k); } load(m, p.x, p.y, p.z); }
+void at_basis(vec p, vec r, vec n, vec f, float s) { load(view, p.x, p.y, p.z); float k = 4096 * s; const vec *a[3] = {&r, &n, &f}; for (int i = 0; i < 3; i++) { MATRIX_MULT3x3 = (int32_t)(a[i]->x * k); MATRIX_MULT3x3 = (int32_t)(a[i]->y * k); MATRIX_MULT3x3 = (int32_t)(a[i]->z * k); } }
 void draw_model(Model m) { uint32_t *l = colour ? m.loud : m.ink; if (l) glCallList(l); }
-static bool textured; static uint32_t flagsof(int f, int id) { return POLY_ALPHA(31) | POLY_ID(id) | (f & 2 ? POLY_CULL_NONE : POLY_CULL_BACK) | (f & 1 ? 0 : POLY_FOG); }
+static bool textured; static uint32_t flagsof(int f, int id) { return POLY_ALPHA(31) | POLY_ID(id) | (f & 2 ? POLY_CULL_NONE : POLY_CULL_FRONT) | (f & 1 ? 0 : POLY_FOG); }
 void pen(int ink, uint16_t loud, int id, int f) { GFX_TEX_FORMAT = 0; textured = false; GFX_POLY_FORMAT = flagsof(f, id); GFX_BEGIN = GL_QUADS; GFX_COLOR = colour ? loud : G(ink); }
 void pen_tex(int t, int ink, uint16_t loud, int id) { GFX_TEX_FORMAT = tex_word[t]; GFX_PAL_FORMAT = pal_at[t][colour]; textured = true; GFX_POLY_FORMAT = flagsof(2, id); GFX_BEGIN = GL_QUADS; GFX_COLOR = colour ? loud : G(ink); }
 static inline void vert(vec p) { int x = (int)((p.x - org.x) * 256), y = (int)((p.y - org.y) * 256), z = (int)((p.z - org.z) * 256); GFX_VERTEX16 = (uint16_t)x | (uint32_t)(uint16_t)y << 16; GFX_VERTEX16 = (uint16_t)z; }
@@ -147,20 +159,28 @@ void strip(vec a, vec b, float w) { vec s = cross(vsub(b, a), vsub(a, eye)); flo
 void bill(vec p, float w, float h, int u0, int u1, int v1) { vec s = vmul(vnorm(V(eye_r.x, 0, eye_r.z)), w), u = V(0, h, 0), a = vsub(p, s), b = vadd(p, s); quad_uv(a, b, vadd(b, u), vadd(a, u), u0, 0, u1, v1); }
 bool seen(vec p, float r, float *dist) { vec d = vsub(p, eye); float f = dot(d, eye_f), s = absf(dot(d, eye_r)); *dist = f; return f > -r && f < far_view && s < f * .8f + r * 1.4f + 1; }
 
-// ---------------------------------------------------------------- sky
-static void sky(void) {
-    static const float Y[5] = {-14, 4, 16, 40, 90}; static const uint8_t tone[5] = {13, 13, 9, 5, 2}; static const uint16_t band[4] = {0x2D5F, 0x355F, 0x4C38, 0x4809}; vec o = eye; int32_t m[9]; for (int i = 0; i < 9; i++) m[i] = view[i] * 3; org = o; load(m, o.x, o.y, o.z);
-    GFX_TEX_FORMAT = 0; GFX_POLY_FORMAT = POLY_ALPHA(31) | POLY_ID(63) | POLY_CULL_NONE; GFX_BEGIN = GL_QUADS;
-    for (int i = 0; i < 12; i++) { float a = i * PI / 6, b = a + PI / 6, sa = sinf(a), ca = cosf(a), sb = sinf(b), cb = cosf(b); if (dot(V(sa + sb, 0, ca + cb), V(eye_f.x, 0, eye_f.z)) < -.2f) continue;
-        for (int k = 0; k < 4; k++) { float r = 100, q = k == 3 ? 50 : 100; int c0 = colour ? band[k] : G(tone[k]), c1 = colour ? band[k] : G(tone[k + 1]); vec A = vadd(o, V(sa * r, Y[k], ca * r)), B = vadd(o, V(sb * r, Y[k], cb * r)), C = vadd(o, V(sb * q, Y[k + 1], cb * q)), D = vadd(o, V(sa * q, Y[k + 1], ca * q)); GFX_COLOR = c0; vert(A); vert(B); GFX_COLOR = c1; vert(C); vert(D); } }
-    if (eye_f.z > -.3f) {                                                 // the moon sits at the river end
-        vec c = vadd(o, V(6, 27, 96)); static const float R_[3] = {34, 26, 20}; static const uint8_t t_[3] = {12, 16, 20}; static const uint16_t l_[3] = {0x451C, 0x31BF, 0x1E9F}; float s1[13], c1[13]; for (int i = 0; i <= 12; i++) { s1[i] = sinf(i * PI / 6); c1[i] = cosf(i * PI / 6); }
-        for (int k = 0; k < 3; k++) { GFX_COLOR = colour ? l_[k] : G(t_[k]); vec m_ = V(c.x, c.y, c.z - k * .8f); for (int i = 0; i < 12; i += 2) quad(m_, vadd(m_, V(s1[i] * R_[k], c1[i] * R_[k], 0)), vadd(m_, V(s1[i + 1] * R_[k], c1[i + 1] * R_[k], 0)), vadd(m_, V(s1[i + 2] * R_[k], c1[i + 2] * R_[k], 0))); }
-        GFX_COLOR = colour ? 0x5FFF : 0x7FFF; for (int i = 0; i < 22; i++) { float x = hashf(i, 1, 60) * 150 - 75, y = 34 + hashf(i, 2, 60) * 34; if (absf(x - 6) < 34 && y < 62) continue; vec p = vadd(o, V(x, y, 78)); float s = .28f; quad(p, vadd(p, V(s, 0, 0)), vadd(p, V(s, s, 0)), vadd(p, V(0, s, 0))); }
-        GFX_TEX_FORMAT = tex_word[TX_MOON]; GFX_PAL_FORMAT = pal_at[TX_MOON][colour]; GFX_POLY_FORMAT = POLY_ALPHA(31) | POLY_ID(40) | POLY_CULL_NONE; GFX_BEGIN = GL_QUADS; GFX_COLOR = 0x7FFF; vec q = V(c.x, c.y, c.z - 3); quad_uv(vadd(q, V(-15, -15, 0)), vadd(q, V(15, -15, 0)), vadd(q, V(15, 15, 0)), vadd(q, V(-15, 15, 0)), 0, 0, 64, 64);
-    }
-}
+// ---------------------------------------------------------------- sky: two lists made once, and carried along with the eye
 
+static void sv(float x, float y, float z) { op(OP_V16); word((uint16_t)(int)(x * 256) | (uint32_t)(uint16_t)(int)(y * 256) << 16); word((uint16_t)(int)(z * 256)); }
+static void sc(int c) { op(OP_COLOR); word(c); }
+static uint32_t *sky_make(bool loud) {
+    static const float Y[5] = {-14, 4, 16, 40, 90}; static const uint8_t tone[5] = {13, 13, 9, 5, 2}; static const uint16_t band[4] = {0x2D5F, 0x355F, 0x4C38, 0x4809};
+    dl_cap = 2600; dl = malloc(dl_cap * 4); if (!dl) return 0; dl_n = 1; cmd_n = 0; op(OP_TEX); word(0); op(OP_POLY); word(POLY_ALPHA(31) | POLY_ID(63) | POLY_CULL_NONE); op(OP_BEGIN); word(GL_QUADS);
+    for (int i = 0; i < 12; i++) { float a = i * PI / 6, b = a + PI / 6, sa = sinf(a), ca = cosf(a), sb = sinf(b), cb = cosf(b); for (int k = 0; k < 4; k++) { float q = k == 3 ? 50 : 100; sc(loud ? band[k] : G(tone[k])); sv(sa * 100, Y[k], ca * 100); sv(sb * 100, Y[k], cb * 100); sc(loud ? band[k] : G(tone[k + 1])); sv(sb * q, Y[k + 1], cb * q); sv(sa * q, Y[k + 1], ca * q); } }
+    static const float R_[3] = {34, 26, 20}; static const uint8_t t_[3] = {12, 16, 20}; static const uint16_t l_[3] = {0x451C, 0x31BF, 0x1E9F}; float X = 6, H = 27, Z = 96;       // the moon sits at the river end
+    for (int k = 0; k < 3; k++) { sc(loud ? l_[k] : G(t_[k])); float z = Z - k * .8f, R = R_[k]; for (int i = 0; i < 12; i += 2) { sv(X, H, z); for (int j = 0; j < 3; j++) sv(X + sinf((i + j) * PI / 6) * R, H + cosf((i + j) * PI / 6) * R, z); } }
+    sc(loud ? 0x5FFF : 0x7FFF); for (int i = 0; i < 22; i++) { float x = hashf(i, 1, 60) * 150 - 75, y = 34 + hashf(i, 2, 60) * 34, s = .28f; if (absf(x - 6) < 34 && y < 62) continue; sv(x, y, 78); sv(x + s, y, 78); sv(x + s, y + s, 78); sv(x, y + s, 78); }
+    op(OP_TEX); word(tex_word[TX_MOON]); op(OP_PAL); word(pal_at[TX_MOON][loud]); op(OP_POLY); word(POLY_ALPHA(31) | POLY_ID(40) | POLY_CULL_NONE); op(OP_BEGIN); word(GL_QUADS); sc(0x7FFF); static const int8_t C[4][2] = {{-1, -1}, {1, -1}, {1, 1}, {-1, 1}}; for (int i = 0; i < 4; i++) { op(OP_UV); word((C[i][0] > 0 ? 1024 : 0) | (C[i][1] > 0 ? 0 : 1024u << 16)); sv(X + C[i][0] * 15, H + C[i][1] * 15, Z - 3); }
+    dl[0] = dl_n - 1; DC_FlushRange(dl, dl_n * 4); return dl;
+}
+static void sky(void) { int32_t m[9]; for (int i = 0; i < 9; i++) m[i] = view[i] * 3; load(m, eye.x, eye.y, eye.z); if (sky_l[colour]) glCallList(sky_l[colour]); }
+
+#ifdef PROBE
+extern volatile int32_t dbg[]; static uint32_t pt_;
+#define PT_(i) { uint32_t q = cpuGetTiming(); dbg[i] = q - pt_; pt_ = q; }
+#else
+#define PT_(i)
+#endif
 void scene(float t) {
     colour = sk.loud_in > 0 && (sk.loud > 0 || sk.loud_in > .02f); float cy = cosf(cam.look), sy = sinf(cam.look), cp = cosf(cam.pitch), sp = sinf(cam.pitch), cr = cosf(cam.roll), sr = sinf(cam.roll);
     eye = cam.p; eye_f = V(sy * cp, sp, cy * cp); vec r = V(cy, 0, -sy), u = V(-sy * sp, cp, -cy * sp); eye_r = vadd(vmul(r, cr), vmul(u, sr)); eye_u = vsub(vmul(u, cr), vmul(r, sr));
@@ -168,10 +188,10 @@ void scene(float t) {
     // outlines: pale round dark things, ink round pale ones, and all dark when Loud. Ids come in eights
     for (int i = 0; i < 8; i++) GFX_EDGE_TABLE[i] = colour ? RGB15(3, 1, 5) : i < 4 || i == 6 ? 0x7FFF : 0;
     GFX_FOG_COLOR = (colour ? 0x2D5F : G(13)) | 31 << 16; { uint16_t c = colour ? 0x2D5F : G(13); GFX_CLEAR_COLOR = c | 31 << 16 | 63 << 24; }
-    sky();
-    static uint8_t order[MAX_CHUNK]; static float near_[MAX_CHUNK]; int n = 0; float fl = vsqrt(eye_f.x * eye_f.x + eye_f.z * eye_f.z), fx = eye_f.x / fl, fz = eye_f.z / fl, wide = .86f + absf(eye_f.y) * .5f;
-    for (int i = 0; i < n_chunk; i++) { const Chunk *c = &chunk[i]; float dx = c->x - eye.x, dz = c->z - eye.z, f = dx * fx + dz * fz, s = absf(dx * fz - dz * fx), ef = c->hx * absf(fx) + c->hz * absf(fz), es = c->hx * absf(fz) + c->hz * absf(fx); if (f + ef < -4 || f - ef > far_view || s - es > (f + ef) * wide + 6) continue; float k = f - ef; int j = n++; while (j && near_[j - 1] > k) { near_[j] = near_[j - 1]; order[j] = order[j - 1]; j--; } near_[j] = k; order[j] = i; }
-    skater_draw(t); things_draw(t);                                       // first, so they are never what gets left out
+    lines_make(); PT_(23) sky(); PT_(24)
+    static uint8_t order[MAX_CHUNK]; static float near_[MAX_CHUNK]; int n = 0, ez = (int)(eye.z * 16), reach = (far_view + 40) * 16; float fl = vsqrt(eye_f.x * eye_f.x + eye_f.z * eye_f.z), fx = eye_f.x / fl, fz = eye_f.z / fl, wide = .86f + absf(eye_f.y) * .5f;
+    for (int i = 0; i < n_chunk; i++) { const Chunk *c = &chunk[i]; int iz = c->o[2] - ez; if (iz > reach || iz < -reach) continue; float dx = c->x - eye.x, dz = c->z - eye.z, f = dx * fx + dz * fz, s = absf(dx * fz - dz * fx), ef = c->hx * absf(fx) + c->hz * absf(fz), es = c->hx * absf(fz) + c->hz * absf(fx); if (f + ef < -4 || f - ef > far_view || s - es > (f + ef) * wide + 6) continue; float k = f - ef; int j = n++; while (j && near_[j - 1] > k) { near_[j] = near_[j - 1]; order[j] = order[j - 1]; j--; } near_[j] = k; order[j] = i; }
+    PT_(25) skater_draw(t); PT_(26) things_draw(t); PT_(27)                                      // first, so they are never what gets left out
     for (int i = 0; i < n; i++) { const Chunk *c = &chunk[order[i]]; load(view, c->o[0] / 16.f, c->o[1] / 16.f, c->o[2] / 16.f); if (c->l[colour]) glCallList(c->l[colour]); }
-    GFX_FLUSH = GL_WBUFFERING;
+    PT_(28) GFX_FLUSH = GL_WBUFFERING;
 }
