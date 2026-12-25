@@ -24,20 +24,15 @@ static const Tex tex[TX_ALL] = {
     [TX_CAR] = CAR_(0, 0x2824, 0x03DF, 0x021F), [TX_CAR + 2] = CAR_(1, 0x2824, 0x7FFF, 0x7E8A), [TX_CAR + 4] = CAR_(2, 0x2824, 0x5FFF, 0x451F),
     [TX_FOLK] = FOLK_(0, 0x3C46, 0x37FF, 0x421F), [TX_FOLK + 1] = FOLK_(1, 0x2824, 0x7FF0, 0x7FFF), [TX_FOLK + 2] = FOLK_(2, 0x4C08, 0x4BFF, 0x1E9F), [TX_FOLK + 3] = FOLK_(3, 0x1C0F, 0x7FFF, 0x7E8A), [TX_FOLK + 4] = FOLK_(4, 0x3C46, 0x33FF, 0x451F),
     [TX_BROLLY] = {2, 1, 1, FIG, {0, 0x451F, 0x7FFF, G(13)}, NJ_BROLLY + 1, 0}, [TX_CART] = {2, 2, 1, FIG, {0, 0x1A5F, 0x7FFF, G(13)}, NJ_CART + 1, 0},
-    [TX_MAN] = {3, 3, 1, FIG, {0, 0x451F, 0x37FF, 0x421F}, 1, 0},
     [TX_TAG] = {5, 2, 1, {0, G(31), G(0), G(31)}, {0, 0x7FFF, 0x421F, 0x03FF}}};
 static uint32_t tex_word[TX_ALL]; static uint16_t pal_at[TX_ALL][2];
-static uint8_t paint[256 * 64]; static int man_at, man_want = -1, man_now;
-// his picture on foot changes with every step, so just the one is kept in video memory, and swapped in the blank between two pictures
-void man_picture(int at) { man_want = at; }
-static void man_send(void) { if (man_want < 0 || man_want == man_now) return; man_now = man_want; vramSetBankA(VRAM_A_LCD); dmaCopyWords(3, nj_bin + man_now, VRAM_A + man_at, 1024); vramSetBankA(VRAM_A_TEXTURE); }
+static uint8_t paint[256 * 64];
 static void textures(void) {
     uint32_t at = 0; uint16_t p = 0; DC_FlushRange(nj_bin, nj_bin_size); vramSetBankA(VRAM_A_LCD); vramSetBankF(VRAM_F_LCD); uint16_t *vp = VRAM_F;
     for (int t = 1; t < TX_ALL; t++) {
         const Tex *x = &tex[t]; int w = 8 << x->sw, h = 8 << x->sh; if (!x->from) { pad = (Pad){paint, w, h}; d_clear(0); }
         if (t == TX_TAG) { d_deco("Loud", 60, 5, 21, 8, 1, 14); d_deco("Loud", 60, 5, 21, 3, 2, 14); d_deco("Night", 190, 5, 21, 8, 1, 12); d_deco("Night", 190, 5, 21, 3, 2, 12); }
         uint16_t *d = VRAM_A + at / 2; int size = w * (x->rows ? x->rows : h) / 4; if (x->from) dmaCopyWords(3, nj_bin + x->from - 1, d, size); else for (int i = 0; i < w * h; i += 8) { int v = 0; for (int k = 0; k < 8; k++) v |= (paint[i + k] & 3) << (k * 2); d[i / 8] = v; }
-        if (t == TX_MAN) man_at = at / 2;
         tex_word[t] = at >> 3 | 3 << 16 | x->sw << 20 | x->sh << 23 | 2 << 26 | (uint32_t)x->clear << 29; at += size;
         for (int k = 0; k < 2; k++) { for (int i = 0; i < 4; i++) vp[p + i] = (k ? x->loud : x->ink)[i]; pal_at[t][k] = p / 4; p += 4; }
     }
@@ -76,11 +71,11 @@ typedef struct { int o[3]; float x, y, z, hx, hz; uint32_t *l[2]; uint16_t n; } 
 static Chunk chunk[MAX_CHUNK]; static int n_chunk, n_city;
 static int key(const Quad *q) { int x = (q->v[0][0] + q->v[2][0]) / 2, z = (q->v[0][2] + q->v[2][2]) / 2, X = x < -88 * 16 ? 0 : x < -26 * 16 ? 1 : x < 27 * 16 ? 2 : x < 90 * 16 ? 3 : 4; return (z + 640) / 640 * 8 + X; }
 static int by_place(const void *a, const void *b) { int k = key(a) - key(b); return k ? k : by_look(a, b); }
-static void chunks(void) {
+static void chunks(int first) {                                                       // first: 1 when only Loud will ever show them
     qsort(pool, n_pool, sizeof *pool, by_place);
     for (int i = 0; i < n_pool;) {
         int k = key(&pool[i]), e = i, lo[3] = {99999, 99999, 99999}, hi[3] = {-99999, -99999, -99999}; for (; e < n_pool && key(&pool[e]) == k; e++) for (int c = 0; c < 4; c++) for (int a = 0; a < 3; a++) { int v = pool[e].v[c][a]; if (v < lo[a]) lo[a] = v; if (v > hi[a]) hi[a] = v; }
-        if (n_chunk < MAX_CHUNK) { Chunk *c = &chunk[n_chunk++]; for (int a = 0; a < 3; a++) c->o[a] = (lo[a] + hi[a]) / 2; c->x = c->o[0] / 16.f; c->y = c->o[1] / 16.f; c->z = c->o[2] / 16.f; c->hx = (hi[0] - lo[0]) / 32.f; c->hz = (hi[2] - lo[2]) / 32.f; c->n = e - i; for (int f = 0; f < 2; f++) c->l[f] = compile(pool + i, e - i, c->o, f); }
+        if (n_chunk < MAX_CHUNK) { Chunk *c = &chunk[n_chunk++]; for (int a = 0; a < 3; a++) c->o[a] = (lo[a] + hi[a]) / 2; c->x = c->o[0] / 16.f; c->y = c->o[1] / 16.f; c->z = c->o[2] / 16.f; c->hx = (hi[0] - lo[0]) / 32.f; c->hz = (hi[2] - lo[2]) / 32.f; c->n = e - i; c->l[0] = 0; for (int f = first; f < 2; f++) c->l[f] = compile(pool + i, e - i, c->o, f); }
         i = e;
     }
     n_pool = 0;
@@ -97,12 +92,12 @@ Model model_raw(void) {
 // lines on the ground, or the rails they turn into when Loud: drawn with the city, made again only when they change
 static void ribbon(vec a, vec b, float w, bool rail, uint16_t c) { vec d = vsub(b, a); float l = vlen(d); if (l < .05f) return; vec s = rail && absf(d.y) > l * .9f ? V(1, 0, 0) : vnorm(V(d.z, 0, -d.x)), u = V(0, 1, 0); s = vmul(s, w); Mat m = mat(31, c, 45); m_quad(vadd(a, s), vadd(b, s), vsub(b, s), vsub(a, s), u, m); if (rail) { m_quad(vadd(a, s), vadd(b, s), vsub(b, s), vsub(a, s), V(0, -1, 0), m); u = V(0, w, 0); m_quad(vadd(a, u), vadd(b, u), vsub(b, u), vsub(a, u), s, m); m_quad(vadd(a, u), vadd(b, u), vsub(b, u), vsub(a, u), vmul(s, -1), m); } }
 static void lines_make(void) {
-    static int made = -1; int k = sk.loud > 0 ? 1 << 20 : 0; for (int i = 0; i < N_LINE; i++) k += (lines[i].n * 7 + lines[i].tricks * 131) * (i + 1) + lines[i].p[0][2]; if (k == made) return; made = k;
+    static int made = -1; if (sk.loud > 0 && sky_busy) return; int k = sk.loud > 0 ? 1 << 20 : 0; for (int i = 0; i < N_LINE; i++) k += (lines[i].n * 7 + lines[i].tricks * 131) * (i + 1) + lines[i].p[0][2]; if (k == made) return; made = k;
     for (int i = n_city; i < n_chunk; i++) { free(chunk[i].l[0]); free(chunk[i].l[1]); } n_chunk = n_city; n_pool = 0; m_sink(collect);
     static const uint16_t col[4] = {0x7FFF, 0x03FF, 0x451F, 0x7FE5};
     if (sk.loud > 0) for (int i = 0; i < sky_edges; i++) ribbon(edges[sky_edge0 + i].a, edges[sky_edge0 + i].b, .17f, true, col[i < 59 ? 0 : 1 + i / 40 % 3]);
     else for (int i = 0; i < N_LINE; i++) for (int k = 1; k < lines[i].n; k++) { const int16_t *a = lines[i].p[k - 1], *b = lines[i].p[k]; ribbon(V(a[0] / 32.f, a[1] / 32.f + .12f, a[2] / 32.f), V(b[0] / 32.f, b[1] / 32.f + .12f, b[2] / 32.f), .1f, false, col[1]); }
-    chunks(); free(pool); pool = 0; cap_pool = n_pool = 0;
+    chunks(sk.loud > 0); free(pool); pool = 0; cap_pool = n_pool = 0;
 }
 void model_begin(void) { n_pool = 0; m_sink(collect); }
 Model model_end(void) { static const int o[3] = {0, 0, 0}; qsort(pool, n_pool, sizeof *pool, by_look); Model m = {compile(pool, n_pool, o, false), compile(pool, n_pool, o, true)}; n_pool = 0; return m; }
@@ -115,7 +110,7 @@ static uint32_t *sky_l[2]; static uint32_t *sky_make(bool loud); static int bg;
 // ---------------------------------------------------------------- set-up
 void render_init(void) {
     sin_init(); videoSetMode(MODE_5_3D | DISPLAY_VRAM_C_); vramSetBankB(VRAM_B_LCD); vramSetBankC(VRAM_C_LCD); vramSetBankD(VRAM_D_MAIN_BG_0x06020000); vramSetBankE(VRAM_E_MAIN_BG); textures();
-    world_build(collect); chunks(); n_city = n_chunk; for (int i = 0; i < 2; i++) sky_l[i] = sky_make(i); skater_models(); free(pool); pool = 0; cap_pool = 0;
+    world_build(collect); chunks(0); n_city = n_chunk; for (int i = 0; i < 2; i++) sky_l[i] = sky_make(i); skater_models(); free(pool); pool = 0; cap_pool = 0;
     glInit(); GFX_CONTROL = GL_TEXTURE_2D | GL_OUTLINE | GL_BLEND | GL_FOG | 8 << 8; glClearPolyID(63); glClearDepth(0x7FFF); glViewport(0, 0, 255, 191); GFX_ALPHA_TEST = 0;
     for (int i = 0; i < 32; i++) GFX_FOG_TABLE[i] = i * 122 / 31; GFX_FOG_OFFSET = 34;
     float n = .45f / 16, f = 700.f / 16; MATRIX_CONTROL = GL_PROJECTION; int32_t m[16] = {(int)(FOCAL / 128 * 4096), 0, 0, 0, 0, (int)(FOCAL / 96 * 4096), 0, 0, 0, 0, (int)(-(f + n) / (f - n) * 4096), -4096, 0, 0, (int)(-2 * f * n / (f - n) * 4096), 0}; for (int i = 0; i < 16; i++) MATRIX_LOAD4x4 = m[i]; MATRIX_CONTROL = GL_MODELVIEW;
@@ -131,20 +126,19 @@ void render_init(void) {
     WIN_IN = 0x3F & ~BIT(2); WIN_OUT = 0x3F & ~BIT(0); WIN0_Y0 = 0; WIN0_Y1 = 192;
 }
 // Every refresh: show the picture saved during the last one, and if a new one has been sent to the chip, save that as it is drawn
-enum { INK, RING, LOUD }; static volatile int sent = -1; static int saving = -1, slam_; static uint16_t ring_[193];
+enum { INK, RING, LOUD }; static volatile int sent = -1; static int saving = -1; static uint16_t ring_[193];
 bool picture_waiting(void) { return sent >= 0; }
 void picture_tick(void) {
     static int seen_ = 1;                                               // 0: bank B is on show, 1: bank D
     if (saving >= 0) { if (saving) { vramSetBankB(VRAM_B_LCD); vramSetBankD(VRAM_D_MAIN_BG_0x06020000); } else { vramSetBankD(VRAM_D_LCD); vramSetBankB(VRAM_B_MAIN_BG_0x06020000); } seen_ = saving; saving = -1; }
     DMA_CR(2) = 0; if (sent < 0) { if (REG_DISPCNT & DISPLAY_WIN0_ON) goto ring; return; }
-    int k = sent; sent = -1; man_send();
+    int k = sent; sent = -1;
     if (k != LOUD) { saving = !seen_; REG_DISPCAPCNT = 8 | 8 << 8 | DCAP_BANK(saving ? DCAP_BANK_VRAM_D : DCAP_BANK_VRAM_B) | DCAP_SIZE(DCAP_SIZE_256x192) | DCAP_MODE(DCAP_MODE_BLEND) | DCAP_SRC_A(DCAP_SRC_A_3DONLY) | DCAP_ENABLE; }
     uint32_t c = REG_DISPCNT & ~(DISPLAY_BG0_ACTIVE | DISPLAY_BG2_ACTIVE | DISPLAY_WIN0_ON); REG_DISPCNT = c | (k == INK ? DISPLAY_BG2_ACTIVE : k == LOUD ? DISPLAY_BG0_ACTIVE : DISPLAY_BG0_ACTIVE | DISPLAY_BG2_ACTIVE | DISPLAY_WIN0_ON);
-    if (slam_) { REG_BG2CNT |= BIT(6); REG_MOSAIC = 0x11 * slam_; } else REG_BG2CNT &= ~BIT(6);
     if (k == RING) ring: { DC_FlushRange(ring_, sizeof ring_); WIN0_X = ring_[0]; DMA_SRC(2) = (uint32_t)&ring_[1]; DMA_DEST(2) = (uint32_t)&WIN0_X; DMA_CR(2) = DMA_ENABLE | DMA_REPEAT | DMA_START_HBL | DMA_16_BIT | DMA_SRC_INC | DMA_DST_FIX | 1; }
 }
 static void picture_sent(void) {
-    full_colour = sk.loud > 0 && sk.loud_in >= 1; bool part = sk.loud_in > 0 && !full_colour; slam_ = sk.mode == M_SLAM && sk.slam_t < .5f && !part ? 1 : 0;
+    full_colour = sk.loud > 0 && sk.loud_in >= 1; bool part = sk.loud_in > 0 && !full_colour;
     if (part) { int r = (int)(sk.loud_in * 170); for (int y = 0; y < 192; y++) { int d = abs(y - 104), w = d < r ? (int)vsqrt(r * r - d * d) : 0, a = 128 - w, b = 128 + w; if (a < 0) a = 0; if (b > 255) b = 255; ring_[y] = w ? a << 8 | b : 0; } ring_[192] = ring_[191]; }
     sent = full_colour ? LOUD : part ? RING : INK;
 }

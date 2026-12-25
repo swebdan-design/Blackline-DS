@@ -24,8 +24,8 @@ int main(void) {
 #ifdef PROBE
         probe();
 #endif
-        int page = ui_page; ui_step(dn); audio_quiet = ui_page != UI_PLAY; if (d > 4) d = 4;
-        if (ui_page == UI_PLAY && page == UI_PLAY) { for (uint32_t i = 0; i < d; i++) { sim_step(held, i ? 0 : dn); cam_step(); audio_event(sk.ev); if (sk.ev & EV_LINE) ui_say("LINE LANDED"); if (sk.ev & EV_NOD) ui_say("THE GUARD LIKED THAT ONE"); if (sk.ev & EV_OUT) ui_say("WALKED OUT OF THE SQUARE"); if (sk.ev & EV_VALVE) ui_say("THE WATER IS GOING DOWN"); if (sk.ev & (EV_LINE | EV_VALVE | EV_TAG)) dbg[31]++; sk.ev = 0; } t += d / 60.f; }
+        int page = ui_page; ui_step(dn); static uint32_t spent; if (ui_page != UI_PLAY || page != UI_PLAY) spent = held; spent &= held; held &= ~spent; dn &= ~spent;       /* a button that worked a menu does nothing more until it is let go */ audio_quiet = ui_page != UI_PLAY; if (d > 4) d = 4;
+        if (ui_page == UI_PLAY && page == UI_PLAY) { for (uint32_t i = 0; i < d; i++) { sim_step(held, i ? 0 : dn); cam_step(); audio_event(sk.ev); if (sk.ev & EV_PILL) ui_say("LOUD! RIDE THE WALLS AND THE SKY"); if (sk.ev & EV_LINE) ui_say("LINE LANDED"); if (sk.ev & EV_NOD) ui_say("THE GUARD LIKED THAT ONE"); if (sk.ev & EV_OUT) ui_say("WALKED OUT OF THE SQUARE"); if (sk.ev & EV_VALVE) ui_say("THE WATER IS GOING DOWN"); if (sk.ev & (EV_LINE | EV_VALVE | EV_TAG)) dbg[31]++; sk.ev = 0; } t += d / 60.f; }
         else if (ui_page == UI_TITLE) { t += d / 60.f; float q = t * .07f; vec c = V(sinf(q) * 6, 9 + sinf(t * .11f) * 3, 90 + 60 * (1 - cosf(q * .5f))); cam.p = c; cam.look = sinf(t * .05f) * .5f; cam.pitch = -.08f; cam.roll = 0; if (page != UI_TITLE) sim_init(); }
         if (page == UI_TITLE && ui_page != UI_TITLE) { cam.yaw = 0; cam.p = vadd(sk.p, V(0, 2.9f, -6.3f)); }
         title_card(ui_page == UI_TITLE); uint32_t b = cpuGetTiming(); scene(t); uint32_t e = cpuGetTiming();
@@ -33,7 +33,7 @@ int main(void) {
         if (frames == last) { while (GFX_STATUS & BIT(27)) if (GFX_VERTEX_RAM_USAGE) break; dbg[19] = GFX_VERTEX_RAM_USAGE; dbg[20] = GFX_POLYGON_RAM_USAGE; if (dbg[19] > dbg[21]) dbg[21] = dbg[19]; if (dbg[20] > dbg[22]) dbg[22] = dbg[20]; }
 #endif
         uint32_t h = cpuGetTiming(); if (h - a < REFRESH - 60000) ui_draw(t, a + REFRESH - 26000); else if (++hungry > 3) ui_draw(t, h + 60000); if (h - a < REFRESH - 60000) hungry = 0; uint32_t i = cpuGetTiming();       // a long picture still leaves a little for the lower screen
-        dbg[0] = d; dbg[1] = b - a; dbg[2] = e - b; dbg[3] = ui_done; dbg[4] = i - h; dbg[5]++; if (i - h > (uint32_t)dbg[29]) dbg[29] = i - h; if (e - b > (uint32_t)dbg[30]) dbg[30] = e - b; if (d0 > 4) dbg[18]++; if (d > 1) dbg[6]++; dbg[7] = sk.mode; dbg[8] = (int)(sk.p.x * 16); dbg[9] = (int)(sk.p.y * 16); dbg[10] = (int)(sk.p.z * 16); dbg[11] = (int)(sk.spd * 16); dbg[12] = ui_page; dbg[13] = ride; dbg[14] = sk.tricks; dbg[15] = (int)(sk.loud * 16); dbg[16] = sk.ask; dbg[17] = full_colour;
+        dbg[0] = d; dbg[1] = b - a; dbg[2] = e - b; dbg[3] = ui_done; dbg[4] = i - h; dbg[5]++; if (i - h > (uint32_t)dbg[29]) dbg[29] = i - h; if (e - b > (uint32_t)dbg[30]) dbg[30] = e - b; if (d0 > 4) dbg[18]++; if (d > 1) dbg[6]++; dbg[7] = sk.mode; dbg[8] = (int)(sk.p.x * 16); dbg[9] = (int)(sk.p.y * 16); dbg[10] = (int)(sk.p.z * 16); dbg[11] = (int)(sk.spd * 16); dbg[12] = ui_page; dbg[13] = ride; dbg[14] = sk.tricks; dbg[15] = (int)(sk.loud * 16); dbg[16] = sk.vert; dbg[17] = full_colour;
         DC_FlushRange((void *)dbg, 128);
     }
 }

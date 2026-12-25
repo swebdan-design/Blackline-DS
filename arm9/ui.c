@@ -36,7 +36,7 @@ void ui_step(uint32_t dn) {
     if (dn & B_B) { if (ui_page == UI_MENU) leave(); else ui_page = ui_page == UI_CHEATS ? UI_OPTIONS : UI_MENU; return; }
     int turn = dn & (B_A | B_RIGHT) ? 1 : dn & B_LEFT ? -1 : 0; if (!turn) return; bool a = dn & B_A;
     switch (ui_page) {
-    case UI_MENU: if (!a) return; switch (*c) { case 0: leave(); break; case 1: ui_page = UI_RIDE; cur[UI_RIDE] = ride; break; case 2: ui_page = UI_LINES; break; case 3: ui_page = UI_BUILD; break; case 4: ui_page = UI_OPTIONS; cur[UI_OPTIONS] = 0; break; case 5: leave(); sk.ask = 0; sim_mark(); break; } break;
+    case UI_MENU: if (!a) return; switch (*c) { case 0: leave(); break; case 1: ui_page = UI_RIDE; cur[UI_RIDE] = ride; break; case 2: ui_page = UI_LINES; break; case 3: ui_page = UI_BUILD; break; case 4: ui_page = UI_OPTIONS; cur[UI_OPTIONS] = 0; break; case 5: leave(); sim_mark(); break; } break;
     case UI_RIDE: if (a) { ride = *c; if (sk.mode == M_GRIND) sk.bal = 0; leave(); } break;
     case UI_BUILD: if (a) build(*c); break;
     case UI_OPTIONS: if (*c == 0 && a) { ui_page = UI_CHEATS; } if (*c == 1) opt_catch = !opt_catch; if (*c == 2) { sk.goofy = opt_goofy = !opt_goofy; } if (*c == 3) opt_sound = a ? (opt_sound + 1) % 5 : (int)clampf(opt_sound + turn, 0, 4); if (*c == 4 && a) { ui_say(save_now() ? "SAVED" : "NO CARD TO SAVE TO"); } break;
@@ -70,8 +70,7 @@ static void riding(float t) {
     else d_mid(ride_name[ride], 128, by - 3, FG);
     if (*title) head(title);
     int y = 158; char b[40];
-    if (sk.ask == 1) { d_rect(20, 120, 216, 60, BGC); d_frame(20, 120, 216, 60, FG); d_deco("Take it", 128, 128, 18, 2, FG, 5); d_mid("B  YES        X  NO", 128, 160, FG); }
-    else if (m == M_GRIND || sk.man_on) { float q = m == M_GRIND ? sk.bal : sk.man; d_line(48, y, 208, y, FG, 1); for (int x = 48; x <= 208; x += 40) d_line(x, y - (x == 128 ? 7 : 3), x, y + (x == 128 ? 7 : 3), FG, 1); d_dia(128 + (int)(clampf(q, -1, 1) * 78), y, 7, lit ? 3 : 1); d_mid(m == M_GRIND ? "LEFT / RIGHT HOLDS THE BALANCE" : "UP / DOWN HOLDS THE BALANCE", 128, y + 15, FG); }
+    if (m == M_GRIND || sk.man_on) { float q = m == M_GRIND ? sk.bal : sk.man; d_line(48, y, 208, y, FG, 1); for (int x = 48; x <= 208; x += 40) d_line(x, y - (x == 128 ? 7 : 3), x, y + (x == 128 ? 7 : 3), FG, 1); d_dia(128 + (int)(clampf(q, -1, 1) * 78), y, 7, lit ? 3 : 1); d_mid(m == M_GRIND ? "LEFT / RIGHT HOLDS THE BALANCE" : "UP / DOWN HOLDS THE BALANCE", 128, y + 15, FG); }
     else if (m == M_WALL && sk.tag_n > 0) { static const float A[3][2] = {{0, -11}, {11, 9}, {-11, 9}}; for (int i = 0; i < sk.tag_n; i++) { float q[3][2]; at_(q, A, 3, 76 + i * 34, 160, (sk.tag_seq >> (i * 2) & 3) * PI / 2, i ? .8f : 1.3f); d_poly(q, 3, i ? 6 : 3); } }
     else if (sk.load > 0 || (m == M_AIR && (flying || sk.air_t < 1.2f))) { bool air = m == M_AIR; d_line(24, y, 232, y, FG, 1); beat(0, "LOAD", sk.load > 0 || air, y); beat(.3f, "POP", air, y); beat(.5f, "FLICK", flying, y); beat(.86f, "CATCH", air && !flying && sk.air_t > .3f && sk.last_t > 0, y); if (air) { float turn = maxf(absf(sk.roll), absf(sk.shove)) / (2 * PI); d_rect(24 + 104, y - 1, (int)(clampf(turn, 0, 1) * 75), 3, lit ? 3 : 1); } }
     else { if (sk.in_line && sk.tricks) { snprintf(b, sizeof b, "LINE  %d", sk.tricks); d_mid(b, 128, 148, FG); } d_mid(m == M_SLAM ? "SELECT  TRY AGAIN" : sk.spd < 1 && m == M_ROLL ? "UP TO GO    B OLLIE    Y GET OFF" : m == M_AIR && sk.vert ? "Y FLIP   A GRAB   X GRIND   L R SPIN" : "", 128, 164, FG); }
@@ -115,7 +114,7 @@ static void title(float t) {
 }
 static void draw(float t) {
     pad = (Pad){buf, 256, 192}; lit = sk.loud > 0; d_clear(BGC);
-    if (ui_page == UI_TITLE) title(t); else if (ui_page != UI_PLAY) menus(); else { if ((sk.mode == M_WALK || sk.mode == M_SWING) && sk.ask != 1) map(); else riding(t); if (note_t > 0 && sk.ask != 1) { int w = d_width(note) + 16; d_rect(128 - w / 2, 130, w, 15, FG); d_mid(note, 128, 134, BGC); } }
+    if (ui_page == UI_TITLE) title(t); else if (ui_page != UI_PLAY) menus(); else { if (sk.mode == M_WALK || sk.mode == M_SWING) map(); else riding(t); if (note_t > 0) { int w = d_width(note) + 16; d_rect(128 - w / 2, 130, w, 15, FG); d_mid(note, 128, 134, BGC); } }
     DC_FlushRange(buf, sizeof buf); dmaCopyWords(3, buf, BG_GFX_SUB, sizeof buf);
 }
 // The lower screen is drawn a piece at a time, in whatever is left of each refresh, so it never holds the skating up

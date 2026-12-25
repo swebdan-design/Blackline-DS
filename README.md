@@ -39,7 +39,7 @@ The board rolls the way you press. Riding the other way round, after a 180, left
 - **The Cut**, a drained canal with curved walls. Three valves drain the rest of it: walk up to one and tap L and R in turn.
 - **The Pipe**, **the Square** (a guard turns up if you stay) and **the Tanks**, a set of bowls.
 - **Lines.** Two or more tricks in a row is a line. Your best four stay drawn on the ground.
-- **The pill.** Take it and the city goes Loud: full colour, wall rides, tags, and your saved lines lifted into the air as rails.
+- **The pill.** Go through it and the city goes Loud: full colour, wall rides, tags, and your saved lines lifted into the air as rails.
 - **Rides** (Start, Ride): board, shopping trolley, office chair, bathtub (it floats), sofa.
 - **Move it** (Start, Move it): put down up to four planks, barriers and cones.
 - **Cheats** (Start, Options, Cheats): Spider (hold R to swing), Moon, Never fall, Rocket, Ice, Giant, Paper, Big head, and one that unlocks with the pill.
@@ -77,6 +77,6 @@ The board and the skater on it are made in Blender by a script, which writes `ar
 
 ## Art from Nightjar
 
-The runner, the web swing, the people, the cars, the shop fronts, the walls and the signs come from Nightjar. A script reads a copy of that project, changes nothing in it, and writes `data/nj.bin` and `arm9/nj.h`:
+The people, the cars, the shop fronts, the walls and the signs come from Nightjar. A script reads a copy of that project, changes nothing in it, and writes `data/nj.bin` and `arm9/nj.h`:
 
     node tools/nightjar.js ../nightjar

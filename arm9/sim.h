@@ -22,14 +22,14 @@ typedef struct {
     int edge; float et, bal, bal_v, gyaw; int gdir, gkind;
     bool rest, fresh; float revert;                                      // rest: standing, so do not push off by himself. fresh: grab pressed since take-off. revert: time left to swing round after a wall
     float slide, skid, kick; int flick; float flick_t;                    // slide: board turned across. skid: angle still to straighten after landing
-    float lean, crouch, push_t, slam_t, land_t, still; vec body, body_v;
+    float lean, crouch, push_t, slam_t, land_t, still; vec body, body_v; bool backward;                   // backward: thrown back off a wall
     float foot, face; bool ground; int climb;                            // walking
     vec hold; float rope, want, line_t, hung; int side; float again; bool afoot;     // swinging. afoot: he let go of the board first
     vec mark, mark_f; bool has_mark;
     // the line being skated
     bool in_line; float idle; int tricks; Line now; char last[24]; float last_t; int combo_grinds;
     uint32_t ev;
-    float loud, loud_in; int ask; bool found_loud;                       // seconds left, how far the colour has spread, being asked about a pill
+    float loud, loud_in; bool found_loud;                                // seconds left, and how far the colour has spread
     int tag_seq, tag_n; float tag_t;
     int valve; float valve_u;
 } Skater;
@@ -40,8 +40,11 @@ typedef struct { vec p; float yaw, walk; int state; float t; } Guard;     // 0 r
 extern Guard guard;
 #define N_PILL 6
 extern const vec pill_at[N_PILL]; extern int pill_i; extern bool pill_on;
-extern int sky_edge0, sky_edges;                                         // the raised lines, inside edges[]
+extern int sky_edge0, sky_edges; extern bool sky_busy;     // busy: still going up
+                                                                             // the raised lines, inside edges[]
 
+#define SLAM_UP 2.f                                                     // on the floor this long at most, then getting back up
+#define SLAM_END 2.45f
 #define PUSH_ON .22f                                                    // a push: the foot is on the ground between these two, out of 1
 #define PUSH_OFF .48f
 #define PUSH_TIME .72f
