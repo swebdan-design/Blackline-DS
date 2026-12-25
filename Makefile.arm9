@@ -143,7 +143,9 @@ OBJS_SOURCES	:= $(addsuffix .o,$(addprefix $(BUILDDIR)/,$(SOURCES_S))) \
 		   $(addsuffix .o,$(addprefix $(BUILDDIR)/,$(SOURCES_C))) \
 		   $(addsuffix .o,$(addprefix $(BUILDDIR)/,$(SOURCES_CPP)))
 
-OBJS		:= $(OBJS_ASSETS) $(OBJS_SOURCES)
+# The float routines run hundreds of thousands of times a second. The linker puts anything named *.itcm* in the fastest memory
+FLOAT_O		:= $(addprefix $(BUILDDIR)/float/,_arm_addsubsf3.itcm.o _arm_muldivsf3.itcm.o _arm_cmpsf2.itcm.o _arm_fixsfsi.itcm.o)
+OBJS		:= $(OBJS_ASSETS) $(OBJS_SOURCES) $(FLOAT_O)
 
 DEPS		:= $(OBJS:.o=.d)
 
@@ -153,6 +155,10 @@ DEPS		:= $(OBJS:.o=.d)
 .PHONY: all clean dump
 
 all: $(ELF)
+
+$(BUILDDIR)/float/%.itcm.o:
+	@$(MKDIR) -p $(@D)
+	$(V)$(CC:gcc=ar) p "$$($(CC) $(ARCH) -print-libgcc-file-name)" $*.o > $@
 
 $(ELF): $(OBJS)
 	@echo "  LD.9    $@"

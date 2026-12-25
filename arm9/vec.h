@@ -14,6 +14,15 @@ static inline float vsqrt(float x) {
 static inline float vsqrt(float x) { return x <= 0 ? 0 : sqrtf(x); }
 #endif
 #define PI 3.14159265f
+#ifdef ARM9
+#define FAST __attribute__((section(".itcm"), noinline))                // the DS's fastest memory: for what runs many times a picture
+#else
+#define FAST
+#endif
+extern float sin_tab[1026]; void sin_init(void);                        // one turn in 1024 steps, filled in at start-up
+float fsin(float a);
+#define sinf(a) fsin(a)
+#define cosf(a) fsin((a) + PI / 2)
 typedef struct { float x, y, z; } vec;
 static inline vec V(float x, float y, float z) { return (vec){x, y, z}; }
 static inline vec vadd(vec a, vec b) { return V(a.x + b.x, a.y + b.y, a.z + b.z); }

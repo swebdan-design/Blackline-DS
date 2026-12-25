@@ -8,7 +8,7 @@
 #include "ui.h"
 int ui_page = UI_TITLE; bool opt_goofy; static int cur[8]; static uint8_t buf[256 * 192] __attribute__((aligned(32))); static char note[40]; static float note_t; static bool lit;
 void ui_init(void) {
-    videoSetModeSub(MODE_5_2D); vramSetBankC(VRAM_C_SUB_BG); bgInitSub(3, BgType_Bmp8, BgSize_B8_256x256, 0, 0);
+    videoSetModeSub(MODE_5_2D); vramSetBankH(VRAM_H_SUB_BG); vramSetBankI(VRAM_I_SUB_BG_0x06208000); bgInitSub(3, BgType_Bmp8, BgSize_B8_256x256, 0, 0);
     static const uint16_t p[8] = {RGB15(3, 3, 3), RGB15(28, 27, 25), RGB15(6, 2, 15), RGB15(31, 31, 0), RGB15(31, 8, 18), RGB15(5, 31, 31), RGB15(31, 31, 31), RGB15(31, 18, 2)}; for (int i = 0; i < 8; i++) BG_PALETTE_SUB[i] = p[i];
 }
 void ui_say(const char *s) { strncpy(note, s, sizeof note - 1); note_t = 2.6f; }
@@ -113,8 +113,13 @@ static void title(float t) {
     d_frame(4, 4, 248, 184, 1); deck(128, 58, sinf(t * .5f) * .08f, 0); if ((int)(t * 1.5f) & 1) d_mid("PRESS A", 128, 98, 1);
     static const char *const L[][2] = {{"UP", "GO.  DOWN STOPS"}, {"B", "HOLD, LET GO TO OLLIE"}, {"Y", "FLIP + ANY DIRECTION"}, {"A", "GRAB + ANY DIRECTION"}, {"X", "GRIND"}, {"L R", "SPIN. BOTH: OFF THE BOARD"}}; for (int i = 0; i < 6; i++) { d_text(L[i][0], 62 - d_width(L[i][0]), 113 + i * 12, 1, 1); d_text(L[i][1], 70, 113 + i * 12, 1, 1); }
 }
-void ui_draw(float t) {                                                  // drawn on one picture, sent on the next
-    static bool sent = true; if (!sent) { sent = true; DC_FlushRange(buf, sizeof buf); dmaCopyWords(3, buf, BG_GFX_SUB, sizeof buf); return; } sent = false;
+static void draw(float t) {
     pad = (Pad){buf, 256, 192}; lit = sk.loud > 0; d_clear(BGC);
     if (ui_page == UI_TITLE) title(t); else if (ui_page != UI_PLAY) menus(); else { if ((sk.mode == M_WALK || sk.mode == M_SWING) && sk.ask != 1) map(); else riding(t); if (note_t > 0 && sk.ask != 1) { int w = d_width(note) + 16; d_rect(128 - w / 2, 130, w, 15, FG); d_mid(note, 128, 134, BGC); } }
+    DC_FlushRange(buf, sizeof buf); dmaCopyWords(3, buf, BG_GFX_SUB, sizeof buf);
 }
+// The lower screen is drawn a piece at a time, in whatever is left of each refresh, so it never holds the skating up
+static uint32_t until; static bool inside_; static float now_; int ui_done;
+void d_breath(void) { if (inside_ && (int32_t)(cpuGetTiming() - until) > 0) { inside_ = false; cothread_yield(); inside_ = true; } }
+static int life(void *a) { (void)a; for (;;) { inside_ = true; draw(now_); inside_ = false; ui_done++; cothread_yield(); } return 0; }
+void ui_draw(float t, uint32_t end) { static bool made; if (!made) { made = true; cothread_create(life, 0, 12 * 1024, COTHREAD_DETACHED); } now_ = t; until = end; cothread_yield(); }

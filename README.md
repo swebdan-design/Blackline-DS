@@ -2,7 +2,7 @@
 
 A skateboarding game for the Nintendo DS. Third person, one open district, simulator tricks, drawn in two inks.
 
-![Skating the street](docs/street.png) ![Grinding a ledge](docs/grind.png) ![Loud](docs/loud.png) ![Cheats](docs/cheats.png)
+![Skating the street](docs/street.png) ![Running on foot](docs/run.png) ![Grinding a ledge](docs/grind.png) ![Loud](docs/loud.png) ![Cheats](docs/cheats.png)
 
 ## Controls
 
@@ -39,7 +39,7 @@ Press Y again before the board comes round for a double. Hold L or R at the lip 
 - **The Cut**, a drained canal with curved walls. Three valves drain the rest of it: walk up to one and tap L and R in turn.
 - **The Pipe**, **the Square** (a guard turns up if you stay) and **the Tanks**, a set of bowls.
 - **Lines.** Two or more tricks in a row is a line. Your best four stay drawn on the ground.
-- **The pill.** Take it and the city goes Loud: full colour, up to 60 pictures a second, wall rides, tags, and your saved lines lifted into the air as rails.
+- **The pill.** Take it and the city goes Loud: full colour, wall rides, tags, and your saved lines lifted into the air as rails.
 - **Rides** (Start, Ride): board, shopping trolley, office chair, bathtub (it floats), sofa.
 - **Move it** (Start, Move it): put down up to four planks, barriers and cones.
 - **Cheats** (Start, Options, Cheats): Spider (hold R to swing), Moon, Never fall, Rocket, Ice, Giant, Paper, Big head, and one that unlocks with the pill.
@@ -55,8 +55,8 @@ or with [BlocksDS](https://blocksds.skylyrac.net) installed, `make`. Either give
 ## How it is made
 
 - `arm9/sim.c` the skating, 60 steps a second. `arm9/world.c` the district: the same calls make the solid shape and the picture.
-- `arm9/render.c` the 3D chip draws greys and outlines; the finished picture is captured and turned into two inks. Loud skips that step.
-- `arm9/skater.c` everything that moves. `arm9/ui.c` the lower screen. `arm9/audio.c` and `arm7/main.c` sound.
+- `arm9/render.c` the 3D chip draws greys and outlines. As each picture is shown, the video hardware mixes the next one with a dot pattern, which leaves two inks, so it runs at 60 pictures a second in an emulator. Loud skips that step.
+- `arm9/skater.c` everything that moves. `arm9/ui.c` the lower screen, drawn in whatever time the top one leaves. `arm9/audio.c` and `arm7/main.c` sound.
 - `tools/sound.py` makes every sound from scratch. There is a draft of a band in `audio.c`; it is switched off for now.
 
 ## Tests
@@ -68,7 +68,13 @@ The first plays scripted and random skating without a DS. The second presses ran
 
 ## Models
 
-The board, the skater and the cars are made in Blender by a script, which writes `arm9/models.c` and `arm9/models.h`:
+The board and the skater on it are made in Blender by a script, which writes `arm9/models.c` and `arm9/models.h`:
 
     pip install bpy
     python3 tools/models.py preview.png
+
+## Art from Nightjar
+
+The runner, the web swing, the people, the cars, the shop fronts, the walls and the signs come from Nightjar. A script reads a copy of that project, changes nothing in it, and writes `data/nj.bin` and `arm9/nj.h`:
+
+    node tools/nightjar.js ../nightjar

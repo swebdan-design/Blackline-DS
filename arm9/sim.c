@@ -231,7 +231,7 @@ static void swing_try(void) {
 }
 static void swing_go(void) { float s = vlen(V(sk.v.x, 0, sk.v.z)); bool foot = on_foot_swing; vec v = sk.v; sk.f = s > 1 ? vnorm(V(v.x, 0, v.z)) : sk.f; if (v.y > -6) { float k = s > 1 ? minf(1.12f, 60 / s) : 1; v = V(v.x * k, minf(maxf(v.y, 0) * 1.05f + 9, 32), v.z * k); } if (foot) { sk.mode = M_WALK; sk.ground = false; sk.v = v; sk.face = atan2f(sk.f.x, sk.f.z); } else to_air(v); sk.again = .22f; sk.ev |= EV_LETGO; }
 static void swing(void) {
-    bool go = !HR;
+    bool go = !HR; vec from = sk.p;
     if (sk.line_t < 1) { sk.line_t = minf(1, sk.line_t + DT * 6.5f); sk.v.y -= 32 * DT; sk.p = vmad(sk.p, sk.v, DT); if (sk.line_t >= 1) { vec d = vsub(V(sk.p.x, sk.p.y + HAND, sk.p.z), sk.wall); sk.rope = vlen(d) * 1.01f; if (sk.want > sk.rope) sk.want = sk.rope; } }
     else {
         float v = vlen(sk.v), in = pad_x(); vec r = V(sk.f.z, 0, -sk.f.x); sk.v.y -= 40 * DT; if (v < (HU ? 58 : 44)) { float a = v < 26 && !HD ? 34 : HU ? 17 : HD ? -14 : 6; sk.v = vmad(sk.v, sk.f, a * DT); } sk.v = vmad(sk.v, r, in * 26 * DT);
@@ -240,7 +240,8 @@ static void swing(void) {
         sk.hung += DT; float s = vlen(V(sk.v.x, 0, sk.v.z)), ahead = dot(vsub(sk.p, sk.wall), sk.f); if (s > 5) { vec q = V(sk.v.x / s, 0, sk.v.z / s); if (dot(q, sk.f) > 0) sk.f = vnorm(vlerp(sk.f, q, minf(1, DT * 7))); }
         if ((ahead > 0 && (sk.v.y > 0 ? sk.p.y + HAND > sk.hold.y - sk.rope * .6f || s < 9 : s < 9)) || sk.hung > 2.6f) go = true;
     }
-    Hit h = world_hit(sk.p); if (h.d < .5f) { sk.p = vmad(sk.p, h.n, .5f - h.d); float o = dot(sk.v, h.n); if (o < 0) sk.v = vmad(sk.v, h.n, -o); if (h.n.y > .6f && sk.v.y < 1 && sk.hung > .3f && vlen(sk.v) < 14) go = true; }
+    Hit h = world_hit(sk.p); if (h.d < -.8f) { sk.p = from; sk.v = vmul(sk.v, .3f); go = true; h = world_hit(sk.p); }       // the line would have pulled him through a wall
+    if (h.d < .5f) { sk.p = vmad(sk.p, h.n, .5f - h.d); float o = dot(sk.v, h.n); if (o < 0) sk.v = vmad(sk.v, h.n, -o); if (h.n.y > .6f && sk.v.y < 1 && sk.hung > .3f && vlen(sk.v) < 14) go = true; }
     if (go) swing_go();
 }
 

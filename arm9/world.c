@@ -1,6 +1,9 @@
 #include "world.h"
 #include "mesh.h"
 #include <string.h>
+float sin_tab[1026];
+void sin_init(void) { if (sin_tab[256] == 1) return; for (int i = 0; i < 1026; i++) sin_tab[i] = (sinf)(i * (2 * PI / 1024)); sin_tab[256] = 1; sin_tab[0] = sin_tab[512] = sin_tab[1024] = 0; sin_tab[768] = -1; }
+FAST float fsin(float a) { a *= 1024 / (2 * PI); int i = (int)a; if (a < i) i--; float u = a - i; i &= 1023; return sin_tab[i] + (sin_tab[i + 1] - sin_tab[i]) * u; }
 
 const Rect SQUARE = {36, 112, 150, 258}, TANKS = {-120, -36, 318, 428};
 Shape shapes[MAX_SHAPE]; int n_shape;
@@ -133,7 +136,7 @@ static void coping(vec a, vec b, int kind, float w) { edge(a, b, kind); m_bar(a,
 static void block(float x, float z, float hx, float hz, float y0, float y1) { if (y0 > -.6f || y0 < -5.5f) y0 -= 60; shape(S_BOX, x, (y0 + y1) / 2, z, hx, (y1 - y0) / 2, hz); }
 static void solid_box(float x, float z, float hx, float hz, float y0, float y1, Mat side, Mat top) { block(x, z, hx, hz, y0, y1); m_box(x, z, hx, hz, y0, y1, side, top); }
 static void ledge(float x, float z, float hx, float hz, float y0, float h, int id) {
-    float y = y0 + h; solid_box(x, z, hx, hz, y0, y, mat(1, 0x4A9F, id), mat(9, 0x3F7F, id + 1));
+    float y = y0 + h; solid_box(x, z, hx, hz, y0, y, mat(1, 0x4A9F, id), mat(25, 0x3F7F, 40 + (id & 1)));
     for (int s = -1; s <= 1; s += 2) { coping(V(x + s * hx, y, z - hz), V(x + s * hx, y, z + hz), E_LEDGE, .11f); if (hx > .8f) coping(V(x - hx, y, z + s * hz), V(x + hx, y, z + s * hz), E_LEDGE, .11f); else m_bar(V(x - hx, y, z + s * hz), V(x + hx, y, z + s * hz), .11f, M_EDGE); }
 }
 static void rail(vec a, vec b, float y0, float y1) {
@@ -153,7 +156,7 @@ static void quarter(float x, float z, float hz, int dir, float R, int id) {
     float th = 1.45f, lip = R * sinf(th), top = R * (1 - cosf(th)); Shape *s = shape(S_QUARTER, x, 0, z, lip + 3, top, hz); s->dir = dir; s->a = R; s->b = lip;
     float px = 0, py = 0; for (int i = 1; i <= 5; i++) { float t = i * th / 5, qx = R * sinf(t), qy = R * (1 - cosf(t)); m_quad(V(x + dir * px, py, z - hz), V(x + dir * px, py, z + hz), V(x + dir * qx, qy, z + hz), V(x + dir * qx, qy, z - hz), V(-dir, 1, 0), mat(dir > 0 ? 9 + i * 3 : 15 - i * 2, 0x5F3E - 0, id));
         for (int e = -1; e <= 1; e += 2) m_quad(V(x + dir * px, py, z + e * hz), V(x + dir * qx, qy, z + e * hz), V(x + dir * qx, 0, z + e * hz), V(x + dir * px, 0, z + e * hz), V(0, 0, e), mat(1, 0x318C, id + 1)); px = qx; py = qy; }
-    float e = lip + 2.4f; m_quad(V(x + dir * lip, top, z - hz), V(x + dir * lip, top, z + hz), V(x + dir * e, top, z + hz), V(x + dir * e, top, z - hz), V(0, 1, 0), mat(18, 0x421F, id + 2));
+    float e = lip + 2.4f; m_quad(V(x + dir * lip, top, z - hz), V(x + dir * lip, top, z + hz), V(x + dir * e, top, z + hz), V(x + dir * e, top, z - hz), V(0, 1, 0), mat(25, 0x421F, id + 2));
     m_quad(V(x + dir * e, top, z - hz), V(x + dir * e, top, z + hz), V(x + dir * e, 0, z + hz), V(x + dir * e, 0, z - hz), V(dir, 0, 0), mat(1, 0x318C, id + 1));
     for (int q = -1; q <= 1; q += 2) m_quad(V(x + dir * lip, top, z + q * hz), V(x + dir * e, top, z + q * hz), V(x + dir * e, 0, z + q * hz), V(x + dir * lip, 0, z + q * hz), V(0, 0, q), mat(1, 0x318C, id + 1));
     coping(V(x + dir * lip, top + .05f, z - hz), V(x + dir * lip, top + .05f, z + hz), E_COPING, .15f);
@@ -165,7 +168,7 @@ static void bowl(float x, float z, float r, int id) {
     for (int i = 0; i < N; i++) {
         vec out = V(co[i] + co[i + 1], 0, si[i] + si[i + 1]), in = vmul(out, -1); in.y = .6f;
         m_quad(RING(i, r + 2, 0), RING(i + 1, r + 2, 0), RING(i + 1, r + 2, 5.2f), RING(i, r + 2, 5.2f), out, mat(i & 1 ? 3 : 5, 0x7E0A, id));
-        m_quad(RING(i, r + 2, 5.2f), RING(i + 1, r + 2, 5.2f), RING(i + 1, r, 5.2f), RING(i, r, 5.2f), V(0, 1, 0), mat(20, 0x3EDF, id + 1));
+        m_quad(RING(i, r + 2, 5.2f), RING(i + 1, r + 2, 5.2f), RING(i + 1, r, 5.2f), RING(i, r, 5.2f), V(0, 1, 0), mat(27, 0x3EDF, id + 1));
         float q0 = r, y0 = 5.2f; for (int j = 1; j <= 3; j++) { float t = j * PI / 6, q1 = r - 5 * (1 - cosf(t)), y1 = 5.2f - 5 * sinf(t); m_quad(RING(i, q0, y0), RING(i + 1, q0, y0), RING(i + 1, q1, y1), RING(i, q1, y1), in, mat(si[i] > 0 ? 26 - j * 2 : 5 + j * 4, 0x7F0B, id + 2)); q0 = q1; y0 = y1; }
         m_quad(RING(i, r - 5, .2f), RING(i + 1, r - 5, .2f), V(x, .2f, z), V(x, .2f, z), V(0, 1, 0), mat(17, 0x7F0B, id + 2));
         coping(RING(i, r, 5.25f), RING(i + 1, r, 5.25f), E_COPING, .13f);
@@ -186,18 +189,21 @@ static void ground(void) {
         float a = cut_x(z), b = cut_x(z1); int j = (k / 2) & 1;
 #define SLAB(d0, d1, e0, e1, y, m) m_quad(V(d0, y, z), V(d1, y, z), V(e1, y, z1), V(e0, y, z1), V(0, 1, 0), m)
         for (int s = -1; s <= 1; s += 2) {
-            Mat road = mat(3, 0x58A8, 1), kerb = mat(8, 0x4E5F, 2);
+            Mat road = mat(2, 0x58A8, 1), kerb = mat(7, 0x4E5F, 2);
             float low = (s > 0 ? z1 > SQUARE.z0 && z < SQUARE.z1 : z1 > TANKS.z0 && z < TANKS.z1) ? -.2f : 0; SLAB(a + s * 25, a + s * 90, b + s * 25, b + s * 90, low, road); SLAB(a + s * 90, a + s * 230, b + s * 90, b + s * 230, low, road);
             SLAB(a + s * 16, a + s * 25, b + s * 16, b + s * 25, .02f, kerb);
             if (z < PIPE_END) continue;
-            SLAB(a + s * .5f, a + s * CUT_F, b + s * .5f, b + s * CUT_F, -CUT_R, mat(16, j ? 0x5EC6 : 0x6B07, 32 + j));
-            static const uint8_t R_[6] = {17, 18, 23, 24, 25, 28}, L_[6] = {15, 13, 8, 7, 4, 3};
+            SLAB(a + s * .5f, a + s * CUT_F, b + s * .5f, b + s * CUT_F, -CUT_R, mat(j ? 9 : 8, j ? 0x5EC6 : 0x6B07, 32 + j));
+            static const uint8_t R_[6] = {11, 13, 16, 19, 23, 27}, L_[6] = {8, 7, 5, 4, 3, 2};
             for (int i = 0; i < 6; i++) { float p = i * PI / 12, q = p + PI / 12, x0 = CUT_F + CUT_R * sinf(p), x1 = CUT_F + CUT_R * sinf(q), y0 = -CUT_R * cosf(p), y1 = -CUT_R * cosf(q);
                 m_quad(V(a + s * x0, y0, z), V(a + s * x1, y1, z), V(b + s * x1, y1, z1), V(b + s * x0, y0, z1), V(-s, 1, 0), mat(s > 0 ? R_[i] : L_[i], s > 0 ? 0x7307 : 0x5685, 32 + j)); }
             coping(V(a + s * CUT_LIP, .06f, z), V(b + s * CUT_LIP, .06f, z1), E_COPING, .17f);
         }
         // the road: a broken line down the middle, and a pale kerb stone
-        for (int s = -1; s <= 1; s += 2) { m_quad(V(a + s * 25.35f, .03f, z), V(a + s * 25, .03f, z), V(b + s * 25, .03f, z1), V(b + s * 25.35f, .03f, z1), V(0, 1, 0), mat(26, 0x6B7F, 1)); if (!bend) for (int q = 0; q < 2; q++) { float m = a + s * 33, y = z + q * 10; if (s > 0 ? y > SQUARE.z0 - 6 && y < SQUARE.z1 : y > TANKS.z0 - 6 && y < TANKS.z1) if (absf(m) > 36) continue; m_quad(V(m - .2f, .03f, y), V(m + .2f, .03f, y), V(m + .2f, .03f, y + 4), V(m - .2f, .03f, y + 4), V(0, 1, 0), mat(24, 0x37FF, 1)); } }
+        for (int s = -1; s <= 1; s += 2) { m_quad(V(a + s * 25.35f, .03f, z), V(a + s * 25, .03f, z), V(b + s * 25, .03f, z1), V(b + s * 25.35f, .03f, z1), V(0, 1, 0), mat(26, 0x6B7F, 1)); if (!bend) for (int q = 0; q < 2; q++) { float m = a + s * 30.6f, y = z + q * 10; if (s > 0 ? y > SQUARE.z0 - 6 && y < SQUARE.z1 : y > TANKS.z0 - 6 && y < TANKS.z1) if (absf(m) > 36) continue; m_quad(V(m - .2f, .03f, y), V(m + .2f, .03f, y), V(m + .2f, .03f, y + 4), V(m - .2f, .03f, y + 4), V(0, 1, 0), mat(24, 0x37FF, 1)); } }
+        // a pavement along the shops, crossings by the bridges, and streaks where the road is wet
+        for (int s = -1; s <= 1; s += 2) { bool open = s > 0 ? z1 > SQUARE.z0 && z < SQUARE.z1 : z1 > TANKS.z0 && z < TANKS.z1; if (z < 60) continue; if (!open) { SLAB(a + s * 36.4f, a + s * 42, b + s * 36.4f, b + s * 42, .025f, mat(7, 0x4E5F, 2)); SLAB(a + s * 36.1f, a + s * 36.4f, b + s * 36.1f, b + s * 36.4f, .035f, mat(26, 0x6B7F, 1)); }
+            for (int q = 0; q < 5; q++) { float u = hashf(k, q * 2 + s, 81), v = hashf(k, q * 2 + s, 82), x = 25.8f + u * 9.6f, l = .7f + v * 1.8f, zz = z + 2 + hashf(k, q * 2 + s, 83) * (z1 - z - 5), xs = a + (b - a) * (zz - z) / (z1 - z) + s * x; if (!open || x < 32) m_quad(V(xs, .03f, zz), V(xs + .16f, .03f, zz), V(xs + .16f, .03f, zz + l), V(xs, .03f, zz + l), V(0, 1, 0), mat(q ? 9 : 17, 0x7E0A, 1)); } }
         if (z >= PIPE_END) SLAB(a - .5f, a + .5f, b - .5f, b + .5f, -CUT_R + .01f, mat(1, 0x0971, 3));
     }
 }
@@ -212,23 +218,24 @@ static void pipe_part(void) {
 }
 static void bridges(void) {                                              // flush with the street, so the banks run straight past
     for (int i = 0; i < 3; i++) { float z = bridge_z[i], a = cut_x(z), y = .05f, L = CUT_LIP;
+        for (int s = -1; s <= 1; s += 2) for (int j = 0; j < 5; j++) { float x = a + s * (26.4f + j * 2); m_quad(V(x, .034f, z - 2.2f), V(x + 1.1f, .034f, z - 2.2f), V(x + 1.1f, .034f, z + 2.2f), V(x, .034f, z + 2.2f), V(0, 1, 0), mat(28, 0x7FFF, 1)); }
         shape(S_BOX, a, -.45f, z, L, .5f, BRIDGE_W); m_quad(V(a - L, y, z - BRIDGE_W), V(a + L, y, z - BRIDGE_W), V(a + L, y, z + BRIDGE_W), V(a - L, y, z + BRIDGE_W), V(0, 1, 0), mat(4, 0x4508, 8)); m_quad(V(a - L, -1, z - BRIDGE_W), V(a + L, -1, z - BRIDGE_W), V(a + L, -1, z + BRIDGE_W), V(a - L, -1, z + BRIDGE_W), V(0, -1, 0), mat(0, 0x2C0A, 9));
         for (int s = -1; s <= 1; s++) m_bar(V(a - L, y + .02f, z + s * .1f + s * 4), V(a + L, y + .02f, z + s * .1f + s * 4), .05f, M_EDGE);
         for (int e = -1; e <= 1; e += 2) { solid_box(a, z + e * BRIDGE_W, L, .3f, -1, 1.1f, mat(1, 0x0971, 10), mat(20, 0x3EDF, 37)); coping(V(a - L, 1.15f, z + e * BRIDGE_W), V(a + L, 1.15f, z + e * BRIDGE_W), E_LEDGE, .17f); } }
 }
 static void square(void) {
-    const Rect *r = &SQUARE; m_quad(V(r->x0, .02f, r->z0), V(r->x1, .02f, r->z0), V(r->x1, .02f, 204), V(r->x0, .02f, 204), V(0, 1, 0), mat(10, 0x5EFF, 39)); m_quad(V(r->x0, .02f, 204), V(r->x1, .02f, 204), V(r->x1, .02f, r->z1), V(r->x0, .02f, r->z1), V(0, 1, 0), mat(10, 0x5EFF, 39));
+    const Rect *r = &SQUARE; m_quad(V(r->x0, .02f, r->z0), V(r->x1, .02f, r->z0), V(r->x1, .02f, 204), V(r->x0, .02f, 204), V(0, 1, 0), mat(7, 0x5EFF, 39)); m_quad(V(r->x0, .02f, 204), V(r->x1, .02f, 204), V(r->x1, .02f, r->z1), V(r->x0, .02f, r->z1), V(0, 1, 0), mat(7, 0x5EFF, 39));
     ledge(46, 178, 1.2f, 11, 0, 1.2f, 12); ledge(56, 206, 3, 7, 0, .8f, 14); ledge(47, 228, 1.2f, 9, 0, 1.2f, 12); ledge(62, 244, 8, 1.2f, 0, 1, 14);
     // the steps: four terraces with a bank up one side and a rail down the other
     for (int i = 0; i < 4; i++) { float w = 20 - i * 1.7f, y = .8f * (i + 1); ledge(90, 172, w, w * .62f, i ? y - .8f : 0, .8f, i & 1 ? 12 : 14); }
-    ramp(66.5f, 172, 7, 4, 0, 3.2f, 0, mat(17, 0x3EDF, 40), 11); ramp(74.6f, 172, 1.2f, 4, 3.2f, 3.2f, 0, mat(17, 0x3EDF, 40), 11);
+    ramp(66.5f, 172, 7, 4, 0, 3.2f, 0, mat(25, 0x3EDF, 40), 11); ramp(74.6f, 172, 1.2f, 4, 3.2f, 3.2f, 0, mat(25, 0x3EDF, 40), 11);
     rail(V(90, 4.7f, 180), V(90, 1.6f, 192), 3.2f, 0); rail(V(66, 1.4f, 190), V(66, 1.4f, 206), 0, 0);
     quarter(80, 224, 15, -1, 5, 42); quarter(96, 224, 15, 1, 5, 42); { Shape *s = shape(S_PYRAMID, 56, 0, 226, 5, 1.4f, 5); s->a = 2; s->b = 1 / vsqrt(5); s->r = 6; vec T[4], B[4]; for (int i = 0; i < 4; i++) { float sx = i == 0 || i == 3 ? -1 : 1, sz = i < 2 ? -1 : 1; B[i] = V(56 + sx * 5, .05f, 226 + sz * 5); T[i] = V(56 + sx * 2.2f, 1.4f, 226 + sz * 2.2f); } m_quad(T[0], T[1], T[2], T[3], V(0, 1, 0), mat(24, 0x3EDF, 41)); static const uint8_t t[4] = {8, 20, 24, 6}; static const int8_t N[4][2] = {{0, -1}, {1, 0}, {0, 1}, {-1, 0}}; for (int i = 0; i < 4; i++) m_quad(B[i], B[(i + 1) & 3], T[(i + 1) & 3], T[i], V(N[i][0], 1, N[i][1]), mat(t[i], 0x3A9F, 41)); }
 }
 static void tanks(void) {
-    const Rect *r = &TANKS; m_quad(V(r->x0, .02f, r->z0), V(r->x1, .02f, r->z0), V(r->x1, .02f, r->z1), V(r->x0, .02f, r->z1), V(0, 1, 0), mat(8, 0x6A6C, 39));
+    const Rect *r = &TANKS; m_quad(V(r->x0, .02f, r->z0), V(r->x1, .02f, r->z0), V(r->x1, .02f, r->z1), V(r->x0, .02f, r->z1), V(0, 1, 0), mat(7, 0x6A6C, 39));
     bowl(-62, 342, 13, 42); bowl(-96, 366, 15, 42); bowl(-60, 392, 14, 42);
-    ramp(-41, 342, 6.2f, 4, 5.2f, 0, 0, mat(17, 0x3EDF, 40), 11); ramp(-62, 366, 4, 11.5f, 5.2f, 5.2f, 1, mat(20, 0x3EDF, 40), 11); ramp(-79, 356, 5.5f, 4, 5.2f, 5.2f, 0, mat(20, 0x3EDF, 40), 11);
+    ramp(-41, 342, 6.2f, 4, 5.2f, 0, 0, mat(25, 0x3EDF, 40), 11); ramp(-62, 366, 4, 11.5f, 5.2f, 5.2f, 1, mat(26, 0x3EDF, 40), 11); ramp(-79, 356, 5.5f, 4, 5.2f, 5.2f, 0, mat(26, 0x3EDF, 40), 11);
     rail(V(-62, 6.6f, 357), V(-62, 6.6f, 375), 5.2f, 5.2f); ledge(-44, 414, 1.2f, 8, 0, 1.1f, 12);
 }
 static void span(void) {
@@ -256,8 +263,8 @@ static void furniture(void) {
     for (int i = 0; i < 3; i++) { static const float at[3] = {214, 356, 480}; float x = cut_x(at[i]), z = at[i]; Shape *s = shape(S_PYRAMID, x, -CUT_R, z, 6, 1.7f, 8); s->a = 2; s->b = 1 / vsqrt(5); s->r = 9; vec T[4], B[4]; for (int k = 0; k < 4; k++) { float sx = k == 0 || k == 3 ? -1 : 1, sz = k < 2 ? -1 : 1; B[k] = V(x + sx * 6, -CUT_R + .02f, z + sz * 8); T[k] = V(x + sx * 2.6f, -CUT_R + 1.7f, z + sz * 4.6f); } static const uint8_t t[4] = {7, 22, 26, 5}; m_quad(T[0], T[1], T[2], T[3], V(0, 1, 0), mat(25, 0x5FBF, 41)); static const int8_t N[4][2] = {{0, -1}, {1, 0}, {0, 1}, {-1, 0}}; for (int k = 0; k < 4; k++) m_quad(B[k], B[(k + 1) & 3], T[(k + 1) & 3], T[k], V(N[k][0], 1, N[k][1]), mat(t[k], 0x4B7F, 41)); }
     ledge(0, 158, .8f, 9, -CUT_R, 1, 12); rail(V(-4, -4.6f, 244), V(-4, -4.6f, 262), -CUT_R, -CUT_R); ledge(3, 322, .8f, 8, -CUT_R, 1, 12); rail(V(3, -4.6f, 400), V(3, -4.6f, 420), -CUT_R, -CUT_R);
     // parked cars: roofs you can stand on
-    static const float car[8][3] = {{31, 128, 0}, {-31, 150, 0}, {-31, 232, 1}, {-31, 266, 0}, {32, 322, 1}, {31, 408, 0}, {-30, 470, 0}, {44, 500, 1}};
-    for (int i = 0; i < 8; i++) { float x = car[i][0], z = car[i][1]; uint16_t c = i & 1 ? 0x03BF : 0x4C1F; block(x, z, 1.7f, 4, .5f, 1.6f); block(x, z - .3f, 1.4f, 2, 1.6f, 2.7f); Mat m = mat(car[i][2] ? 26 : i & 1 ? 12 : 5, c, car[i][2] ? 44 : 28); m_model(m_car, N_CAR, V(x, 0, z), 1, &m); }
+    static const float car[8][3] = {{34, 128, 0}, {-34, 150, 1}, {-34, 232, 2}, {-34, 266, 0}, {34, 322, 2}, {34, 408, 1}, {-30, 470, 0}, {44, 500, 1}};
+    for (int i = 0; i < 8; i++) { float x = car[i][0], z = car[i][1]; int k = car[i][2], d = x > 0 ? 1 : -1; m_car_at(x, z, k, d); if (k == 2) { block(x, z, 1.5f, 3.7f, .5f, 1.9f); block(x, z - d * 1.1f, 1.5f, 2.6f, 1.9f, 3.3f); } else { block(x, z, 1.4f, 3.4f, .5f, 1.6f); block(x, z - d * .35f, 1.4f, 1.25f, 1.6f, 2.5f); } }
 }
 // where one block runs under another, its edge has to stop: keep the longest open part, and any other good piece
 static void trim_edges(void) {
@@ -267,7 +274,7 @@ static void trim_edges(void) {
         if (cut > 1 && !kept) edges[i].on = 0;
     }
 }
-void world_build(QuadSink sink) {
+void world_build(QuadSink sink) { sin_init();
     m_sink(sink); n_shape = n_edge = n_tower = 0;
     ground(); pipe_part(); bridges(); square(); tanks(); span(); city(); furniture(); trim_edges();
     for (int i = 0; i < N_PROP; i++) { Shape *s = shape(S_BOX, 0, -99, 0, .1f, .1f, .1f); s->on = 0; Edge *e = edge(V(0, -99, 0), V(1, -99, 0), E_RAIL); e->on = 0; props[i] = (Prop){P_NONE, 0, 0, 0, 0, s - shapes, e - edges}; }

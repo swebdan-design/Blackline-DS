@@ -1,4 +1,5 @@
 #include "mesh.h"
+#include "nj.h"
 static QuadSink sink_;
 void m_sink(QuadSink s) { sink_ = s; }
 static inline int fix(float v) { return (int)(v * 16 + (v < 0 ? -.5f : .5f)); }
@@ -31,8 +32,8 @@ void m_bar(vec a, vec b, float r, Mat m) {                              // a thi
     m_quad(vadd(A, u), vadd(B, u), vadd(C, u), vadd(D, u), u, m); m_quad(vadd(A, u), vsub(A, u), vsub(D, u), vadd(D, u), s, m); m_quad(vadd(B, u), vsub(B, u), vsub(C, u), vadd(C, u), vmul(s, -1), m);
 }
 void m_tower(float x, float z, float hx, float hz, float h, int style, uint16_t col, int id, int row, int face) {
-    // windows repeat every 16 units, so uv counts whole tiles in eighths
-    int U = (int)(hx * 2 / 16 * 8 + .5f), W = (int)(hz * 2 / 16 * 8 + .5f), T = (int)(h / 16 * 8 + .5f); Mat m = {8, id, TX_WALL0 + style, col}; float b = row ? 0 : 7.4f; int Tb = (int)(b / 16 * 8);
+    // Nightjar's walls have .9 of a dot to the unit, and uv counts in eights
+    int U = (int)(hx * 2 * .1125f + .5f), W = (int)(hz * 2 * .1125f + .5f), T = (int)(h * .1125f + .5f); Mat m = {8, id, TX_WALL0 + style, col}; float b = row ? 0 : 7.9f; int Tb = row ? 0 : 1;
     for (int s = -1; s <= 1; s += 2) {
         int8_t a[4][2] = {{0, -Tb}, {W, -Tb}, {W, -T}, {0, -T}}, c[4][2] = {{0, -Tb}, {U, -Tb}, {U, -T}, {0, -T}}; if (row < 2 || s == face)
         put(V(x + s * hx, b, z - hz), V(x + s * hx, b, z + hz), V(x + s * hx, h, z + hz), V(x + s * hx, h, z - hz), V(s, 0, 0), m, a); Mat e = m; e.id = id < 24 ? (id - 19) % 4 + 20 : id;
@@ -40,12 +41,20 @@ void m_tower(float x, float z, float hx, float hz, float h, int style, uint16_t 
     }
     m_quad(V(x - hx, h, z - hz), V(x + hx, h, z - hz), V(x + hx, h, z + hz), V(x - hx, h, z + hz), V(0, 1, 0), mat(3, col, 0));
     if (row) return;
-    static const int8_t shop[4][2] = {{0, 8}, {32, 8}, {32, 0}, {0, 0}}; Mat p = {31, 25, TX_SHOP, 0x7FFF}, aw = mat(26, 0x2A7F, 47);
-    float X = x + face * (hx + .15f); put(V(X, 0, z - hz), V(X, 0, z + hz), V(X, 7.4f, z + hz), V(X, 7.4f, z - hz), V(face, 0, 0), p, shop);
-    for (int s = -1; s <= 1; s += 2) put(V(x - hx, 0, z + s * hz), V(x + hx, 0, z + s * hz), V(x + hx, 7.4f, z + s * hz), V(x - hx, 7.4f, z + s * hz), V(0, 0, s), p, shop);
-    m_quad(V(X, 7.4f, z - hz), V(X, 7.4f, z + hz), V(X + face * 1.8f, 6.2f, z + hz), V(X + face * 1.8f, 6.2f, z - hz), V(face, 1, 0), aw);
-    int n = (int)(hashf((int)x, (int)z, 23) * 4); static int turn_; n = turn_++ & 3; int8_t g[4][2] = {{(int8_t)(n * 2), 16}, {(int8_t)(n * 2 + 2), 16}, {(int8_t)(n * 2 + 2), 0}, {(int8_t)(n * 2), 0}}; Mat sg = {31, 26, TX_SIGN, 0x7FFF};
-    float zs = z - hz * .6f, x0 = X, x1 = X + face * 3.4f; put(V(minf(x0, x1), 8.5f, zs), V(maxf(x0, x1), 8.5f, zs), V(maxf(x0, x1), 8.5f + 13.6f, zs), V(minf(x0, x1), 8.5f + 13.6f, zs), V(0, 0, -1), sg, g);
+    // the shopfront: nine units a window, a pale band over the glass, and a blind over the pavement
+    int8_t S = (int8_t)(hz * 2 * .889f + .5f), S2 = (int8_t)(hx * 2 * .889f + .5f); int8_t f[4][2] = {{0, 8}, {S, 8}, {S, 0}, {0, 0}}, f2[4][2] = {{0, 8}, {S2, 8}, {S2, 0}, {0, 0}}; Mat p = {31, 25, TX_SHOP, 0x7FFF}, aw = mat(30, 0x2A7F, 47), un = mat(0, 0x1C0A, 26);
+    float X = x + face * (hx + .15f); put(V(X, 0, z - hz), V(X, 0, z + hz), V(X, 8, z + hz), V(X, 8, z - hz), V(face, 0, 0), p, f);
+    for (int s = -1; s <= 1; s += 2) put(V(x - hx, 0, z + s * hz), V(x + hx, 0, z + s * hz), V(x + hx, 8, z + s * hz), V(x - hx, 8, z + s * hz), V(0, 0, s), p, f2);
+    if (hashf((int)x, (int)z, 24) < .6f) { m_quad(V(X, 6.8f, z - hz), V(X, 6.8f, z + hz), V(X + face * 2, 5.7f, z + hz), V(X + face * 2, 5.7f, z - hz), V(face, 1, 0), aw); m_quad(V(X + face * 2, 5.7f, z - hz), V(X + face * 2, 5.7f, z + hz), V(X + face * 2, 5.2f, z + hz), V(X + face * 2, 5.2f, z - hz), V(face, 0, 0), un); }
+    static int turn_; int n = turn_++ % 7; int8_t g[4][2] = {{(int8_t)(n * 2), 8}, {(int8_t)(n * 2 + 2), 8}, {(int8_t)(n * 2 + 2), 0}, {(int8_t)(n * 2), 0}}; Mat sg = {31, 27, TX_SIGN, 0x7FFF};
+    float zs = z + hz * (hashf((int)x, (int)z, 25) - .5f), x0 = X, x1 = X + face * 3.4f; put(V(minf(x0, x1), 9, zs), V(maxf(x0, x1), 9, zs), V(maxf(x0, x1), 22.6f, zs), V(minf(x0, x1), 22.6f, zs), V(0, 0, -1), sg, g);
+}
+// cut-out sides, a lofted roofline, nose and tail
+void m_car_at(float x, float z, int kind, int dir) {
+    const CarShape *c = &car_shape[kind]; float W = c->W / 32.f, L = c->L / 32.f, H = c->H / 32.f, y = .35f; int id = 28 + kind; static const int8_t u[4][2] = {{0, 4}, {8, 4}, {8, 0}, {0, 0}}; Mat s = {31, id, TX_CAR + kind * 2, 0x7FFF}, e = s; e.tex++;
+    for (int k = -1; k <= 1; k += 2) { put(V(x + k * W, y, z - dir * L), V(x + k * W, y, z + dir * L), V(x + k * W, y + H, z + dir * L), V(x + k * W, y + H, z - dir * L), V(k, 0, 0), s, u); int8_t v = k > 0 ? 0 : 4; float h = c->p[k > 0 ? 5 : 0][1] / 32.f, Z = z + dir * k * L; int8_t n[4][2] = {{0, (int8_t)(v + 4)}, {4, (int8_t)(v + 4)}, {4, v}, {0, v}}; put(V(x - W, y, Z), V(x + W, y, Z), V(x + W, y + h, Z), V(x - W, y + h, Z), V(0, 0, dir * k), e, n); }
+    static const uint8_t tone[3][5] = {{28, 2, 31, 2, 29}, {12, 2, 15, 2, 13}, {21, 28, 25, 2, 29}}; static const uint16_t lc[3] = {0x03DF, 0x7E8A, 0x5FFF};
+    for (int i = 0; i < 5; i++) { float za = z + dir * c->p[i][0] / 32.f, zb = z + dir * c->p[i + 1][0] / 32.f, ya = y + c->p[i][1] / 32.f, yb = y + c->p[i + 1][1] / 32.f; m_quad(V(x - W, ya, za), V(x + W, ya, za), V(x + W, yb, zb), V(x - W, yb, zb), V(0, 1, dir * (yb < ya ? .3f : -.3f)), mat(tone[kind][i], tone[kind][i] < 3 ? 0x5CC8 : lc[kind], id)); }
 }
 void m_model(const MQuad *q, int n, vec at, float k, const Mat *main) {
     for (; n--; q++) { vec v[4]; for (int i = 0; i < 4; i++) v[i] = V(at.x + q->v[i][0] * k / 128, at.y + q->v[i][1] * k / 128, at.z + q->v[i][2] * k / 128); m_quad(v[0], v[1], v[2], v[3], V(q->n[0], q->n[1], q->n[2]), q->id || !main ? mat(q->ink, q->loud, q->id) : *main); }

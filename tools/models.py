@@ -10,7 +10,7 @@ from mathutils import Vector
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 rgb = lambda r, g, b: r | g << 5 | b << 10
 # name: (ink grey 0-31, colour when Loud, outline group). MAIN is whatever the game draws the part with
-MAT = {'main': (0, 0, 0), 'grip': (0, rgb(7, 6, 11), 52), 'edge': (31, rgb(31, 22, 8), 57), 'under': (31, rgb(31, 7, 16), 57), 'stripe': (4, rgb(6, 28, 31), 57), 'truck': (18, rgb(24, 25, 28), 54), 'wheel': (31, rgb(31, 31, 22), 58),
+MAT = {'main': (0, 0, 0), 'grip': (31, rgb(7, 6, 11), 57), 'edge': (0, rgb(31, 22, 8), 52), 'under': (0, rgb(31, 7, 16), 52), 'stripe': (31, rgb(6, 28, 31), 57), 'truck': (18, rgb(24, 25, 28), 54), 'wheel': (31, rgb(31, 31, 22), 58),
        'upper': (31, rgb(31, 31, 31), 59), 'sole': (6, rgb(9, 8, 14), 53), 'flash': (2, rgb(31, 7, 16), 59), 'lace': (14, rgb(20, 21, 25), 59), 'inside': (5, rgb(20, 14, 4), 1), 'fold': (24, rgb(26, 23, 2), 1), 'hood': (6, rgb(24, 4, 14), 1), 'skin': (28, rgb(27, 17, 12), 1), 'shade': (20, rgb(22, 12, 9), 1),
        'hair': (0, rgb(7, 4, 5), 1), 'lens': (0, rgb(2, 2, 6), 1), 'band': (31, rgb(31, 31, 31), 1), 'glass': (5, rgb(12, 24, 28), 30), 'tyre': (0, rgb(4, 3, 7), 31), 'hub': (22, rgb(24, 25, 28), 31), 'lamp': (31, rgb(31, 31, 16), 45), 'tail': (26, rgb(31, 5, 6), 45), 'trim': (9, rgb(10, 9, 15), 29), 'plate': (30, rgb(31, 31, 26), 29)}
 NAMES = list(MAT); models = {}
