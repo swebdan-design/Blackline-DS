@@ -2,26 +2,37 @@
 
 A skateboarding game for the Nintendo DS. Third person, one open district, simulator tricks, drawn in two inks.
 
-![Skating the street](docs/street.png) ![Loud](docs/loud.png) ![Cheats](docs/cheats.png)
+![Skating the street](docs/street.png) ![Grinding a ledge](docs/grind.png) ![Loud](docs/loud.png) ![Cheats](docs/cheats.png)
 
 ## Controls
 
 | | On the board | On foot |
 |---|---|---|
-| A | push (hold) | run |
-| B | hold to load, then a direction pops | jump, or climb a steep bank |
-| Up / Left / Right / Y while B is held | ollie / kickflip / heelflip / shove-it | |
-| D-pad | steer; flip again in the air | walk |
-| B or Down in the air | catch the flip | |
-| X | nollie | |
-| L / R | lean, spin, balance a grind | turn the camera |
-| L + R | brake; grab in the air | |
-| Up / Down, held | nose manual / manual; choose the grind | |
-| Y, going slowly | step off | get back on |
+| Up | push to full speed (he keeps himself rolling) | walk |
+| Down | brake, and stay stopped | walk |
+| Left / Right | steer; spin in the air; balance a grind | walk |
+| B | hold to crouch, let go to ollie. With L held: nollie | jump, or climb a steep bank |
+| Y, in the air or with B held | flip | |
+| A, held in the air | grab | run |
+| X, near an edge | grind | |
+| L / R | spin faster in the air; slide on the ground; just after coming down a wall: revert | turn the camera |
+| L + R | get off the board | |
+| Y, standing still | get off the board | get back on |
+| Up then Down / Down then Up | manual / nose manual, then Up and Down to balance | |
 | Select | tap: back to the marker. Hold: set the marker | same |
 | Start | menu | menu |
 
-Hold Up at the lip of a curved wall to hop out on to the street. Hold Up or Down to grind coping.
+| With | Y | A | X |
+|---|---|---|---|
+| nothing | Kickflip | Indy | 50-50, or a boardslide if you are across it |
+| Left | Kickflip | Melon | |
+| Right | Heelflip | Stalefish | |
+| Down | Shove-it | Tailgrab | 5-0 |
+| Up | 360 shove | Nosegrab | Nosegrind |
+| Down + Left / Right | Varial flip / Varial heel | | |
+| Up + Left / Right | 360 flip / Laser flip | | |
+
+Press Y again before the board comes round for a double. Hold L or R at the lip of a curved wall to hop out on to the street, and X to grind the coping.
 
 ## In the district
 
@@ -50,7 +61,14 @@ or with [BlocksDS](https://blocksds.skylyrac.net) installed, `make`. Either give
 
 ## Tests
 
-    gcc -O2 -fsanitize=address,undefined -o /tmp/sim tests/sim_check.c arm9/sim.c arm9/world.c arm9/mesh.c -lm && /tmp/sim
+    gcc -O2 -fsanitize=address,undefined -o /tmp/sim tests/sim_check.c arm9/sim.c arm9/world.c arm9/mesh.c arm9/models.c -lm && /tmp/sim
     make clean && make DEFINES=-DPROBE && python3 tests/play.py 1 50
 
 The first plays scripted and random skating without a DS. The second presses random buttons in melonDS (the libretro core; set `MELONDS_CORE`). `tests/save.py` checks saving with a virtual card.
+
+## Models
+
+The board, the skater and the cars are made in Blender by a script, which writes `arm9/models.c` and `arm9/models.h`:
+
+    pip install bpy
+    python3 tools/models.py preview.png

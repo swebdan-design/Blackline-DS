@@ -9,7 +9,7 @@ extern bool colour;                                                     // paint
 void at_world(vec origin);                                              // loose quads near this point
 void at_basis(vec p, vec r, vec n, vec f, float s);                      // a model placed by its own axes
 void draw_model(Model m);
-void pen(int ink, uint16_t loud, int id, int flags);                     // colour for loose quads. flags: 1 no haze, 2 see both sides
+void pen(int ink, uint16_t loud, int id, int flags);                     // colour for loose quads. flags: 1 no haze, 2 see both sides. Above 255: how solid, 1-31
 void pen_tex(int tex, int ink, uint16_t loud, int id);
 void quad(vec a, vec b, vec c, vec d);
 void quad_uv(vec a, vec b, vec c, vec d, int u0, int v0, int u1, int v1);

@@ -1,6 +1,7 @@
 // Flat quads. Each carries a tone for the ink picture and a colour for Loud.
 #pragma once
 #include "world.h"
+#include "models.h"
 typedef struct { uint8_t ink, id, tex; uint16_t loud; } Mat;       // ink 0-31, loud BGR555. id 0-31 dark things, 32-63 pale things: that picks the outline
 static inline Mat mat(int ink, int loud, int id) { return (Mat){ink, id, 0, loud}; }
 #define M_EDGE mat(31, 0x43FF, 46)
@@ -11,3 +12,4 @@ void m_box(float x, float z, float hx, float hz, float y0, float y1, Mat side, M
 void m_post(float x, float z, float r, float y0, float y1, Mat m);
 void m_bar(vec a, vec b, float r, Mat m);
 void m_tower(float x, float z, float hx, float hz, float h, int style, uint16_t col, int id, int row, int face);
+void m_model(const MQuad *q, int n, vec at, float k, const Mat *main);     // one made in Blender. main: for its unpainted parts

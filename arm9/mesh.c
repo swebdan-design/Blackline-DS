@@ -47,3 +47,6 @@ void m_tower(float x, float z, float hx, float hz, float h, int style, uint16_t 
     int n = (int)(hashf((int)x, (int)z, 23) * 4); static int turn_; n = turn_++ & 3; int8_t g[4][2] = {{(int8_t)(n * 2), 16}, {(int8_t)(n * 2 + 2), 16}, {(int8_t)(n * 2 + 2), 0}, {(int8_t)(n * 2), 0}}; Mat sg = {31, 26, TX_SIGN, 0x7FFF};
     float zs = z - hz * .6f, x0 = X, x1 = X + face * 3.4f; put(V(minf(x0, x1), 8.5f, zs), V(maxf(x0, x1), 8.5f, zs), V(maxf(x0, x1), 8.5f + 13.6f, zs), V(minf(x0, x1), 8.5f + 13.6f, zs), V(0, 0, -1), sg, g);
 }
+void m_model(const MQuad *q, int n, vec at, float k, const Mat *main) {
+    for (; n--; q++) { vec v[4]; for (int i = 0; i < 4; i++) v[i] = V(at.x + q->v[i][0] * k / 128, at.y + q->v[i][1] * k / 128, at.z + q->v[i][2] * k / 128); m_quad(v[0], v[1], v[2], v[3], V(q->n[0], q->n[1], q->n[2]), q->id || !main ? mat(q->ink, q->loud, q->id) : *main); }
+}

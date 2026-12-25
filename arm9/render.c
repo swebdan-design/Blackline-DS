@@ -11,9 +11,9 @@ int st_polys, st_verts, far_view = 230; bool full_colour, colour; vec eye_r, eye
 typedef struct { uint8_t sw, sh; bool clear; uint16_t ink[4], loud[4]; } Tex;     // size 8 << s
 #define G(v) ((v) * 0x421)
 static const Tex tex[TX_ALL] = {
-    [TX_WALL0] = {3, 3, 0, {G(2), G(0), G(31), G(8)}, {0x7FFF, G(17), 0x4BFF, G(24)}},
-    [TX_WALL1] = {3, 3, 0, {G(1), G(5), G(30), G(12)}, {0x7FFF, G(19), 0x4BFF, G(22)}},
-    [TX_WALL2] = {3, 3, 0, {G(3), G(0), G(29), G(10)}, {0x7FFF, G(15), 0x4BFF, G(26)}},
+    [TX_WALL0] = {3, 3, 0, {G(0), G(5), G(31), G(4)}, {0x7FFF, G(17), 0x4BFF, G(24)}},
+    [TX_WALL1] = {3, 3, 0, {G(0), G(4), G(30), G(5)}, {0x7FFF, G(19), 0x4BFF, G(22)}},
+    [TX_WALL2] = {3, 3, 0, {G(0), G(4), G(29), G(5)}, {0x7FFF, G(15), 0x4BFF, G(26)}},
     [TX_SHOP] = {3, 3, 0, {G(1), G(31), G(10), G(20)}, {0x3C46, 0x4BFF, 0x2A7F, 0x6B06}},
     [TX_SIGN] = {3, 4, 0, {G(0), G(31), G(10), G(31)}, {0x3C46, 0x4BFF, 0x421F, 0x7FFF}},
     [TX_FOLK] = {4, 3, 1, {0, G(0), G(31), G(12)}, {0, 0x3C46, 0x37FF, 0x421F}},
@@ -30,9 +30,9 @@ static void textures(void) {
     uint32_t at = 0; uint16_t p = 0; vramSetBankA(VRAM_A_LCD); vramSetBankF(VRAM_F_LCD); uint16_t *vp = VRAM_F;
     for (int t = 1; t < TX_ALL; t++) {
         const Tex *x = &tex[t]; int w = 8 << x->sw, h = 8 << x->sh; pad = (Pad){paint, w, h}; d_clear(0);
-        if (t == TX_WALL0) for (int j = 0; j < 4; j++) { d_rect(0, j * 16, 64, 1, 3); for (int i = 0; i < 4; i++) d_rect(i * 16 + 5, j * 16 + 4, 7, 9, hashf(i, j, 1) < .3f ? 2 : 1); }
-        if (t == TX_WALL1) for (int i = 0; i < 8; i++) { d_rect(i * 8, 0, 1, 64, 3); for (int j = 0; j < 4; j++) d_rect(i * 8 + 3, j * 16 + 2, 4, 11, hashf(i, j, 2) < .2f ? 2 : 1); }
-        if (t == TX_WALL2) for (int j = 0; j < 4; j++) { d_rect(0, j * 16 + 4, 64, 8, 1); for (int i = 0; i < 4; i++) if (hashf(i, j, 3) < .34f) d_rect(i * 16 + 1, j * 16 + 5, 14, 6, 2); d_rect(0, j * 16, 64, 2, 3); }
+        if (t == TX_WALL0) for (int j = 0; j < 4; j++) { d_rect(0, j * 16, 64, 1, 3); for (int i = 0; i < 4; i++) d_rect(i * 16 + 5, j * 16 + 4, 7, 9, hashf(i, j, 1) < .2f ? 2 : 1); }
+        if (t == TX_WALL1) for (int i = 0; i < 8; i++) { d_rect(i * 8, 0, 1, 64, 3); for (int j = 0; j < 4; j++) d_rect(i * 8 + 3, j * 16 + 2, 4, 11, hashf(i, j, 2) < .16f ? 2 : 1); }
+        if (t == TX_WALL2) for (int j = 0; j < 4; j++) { d_rect(0, j * 16 + 4, 64, 8, 1); for (int i = 0; i < 4; i++) if (hashf(i, j, 3) < .22f) d_rect(i * 16 + 1, j * 16 + 5, 14, 6, 2); d_rect(0, j * 16, 64, 2, 3); }
         if (t == TX_SHOP) { d_rect(0, 14, 64, 40, 1); d_rect(0, 12, 64, 1, 3); for (int i = 0; i < 4; i++) d_rect(i * 20 - 1, 13, 3, 51, 0); d_rect(43, 14, 15, 50, 2); d_rect(46, 18, 9, 30, 1); d_rect(5, 34, 10, 20, 2); d_circ(29, 40, 6, 3); d_rect(24, 48, 11, 6, 0); d_text("OPEN", 4, 3, 1, 1); d_text("LATE", 32, 3, 1, 1); }
         if (t == TX_SIGN) { static const char *const w_[4] = {"HOTEL", "DINER", "BAR", "RECORDS"}; for (int i = 0; i < 4; i++) { d_frame(i * 16, 0, 16, 128, 1); int n = strlen(w_[i]), k = n > 5 ? 17 : 23, y = 64 - n * k / 2 + 3; for (int j = 0; j < n; j++) d_text((char[]){w_[i][j], 0}, i * 16 + 3, y + j * k, 1, 2); } }
         if (t == TX_FOLK) for (int i = 0; i < 4; i++) person(i * 32, i & 1, i > 1);
@@ -86,11 +86,14 @@ static void chunks(void) {
     }
     n_pool = 0;
 }
-// just the corners, for parts that are coloured as they are drawn
+// just the corners, for parts that are coloured as they are drawn. A quad with an id of its own keeps its own colour
 Model model_raw(void) {
-    dl_cap = 8 + n_pool * 14; dl = malloc(dl_cap * 4); if (!dl) return (Model){0}; dl_n = 1; cmd_n = 0;
-    for (int i = 0; i < n_pool; i++) for (int k = 0; k < 4; k++) { const int16_t *v = pool[i].v[k]; op(OP_V16); word((uint16_t)(v[0] * 16) | (uint32_t)(uint16_t)(v[1] * 16) << 16); word((uint16_t)(v[2] * 16)); }
-    dl[0] = dl_n - 1; n_pool = 0; DC_FlushRange(dl, dl_n * 4); return (Model){dl, dl};
+    Model m = {0}; for (int L = 0; L < 2; L++) {
+        dl_cap = 8 + n_pool * 16; dl = malloc(dl_cap * 4); if (!dl) return m; dl_n = 1; cmd_n = 0; int c = -1;
+        for (int i = 0; i < n_pool; i++) { int w = L ? pool[i].loud : G(pool[i].ink); if (pool[i].id && w != c) { op(OP_COLOR); word(c = w); } for (int k = 0; k < 4; k++) { const int16_t *v = pool[i].v[k]; op(OP_V16); word((uint16_t)(v[0] * 16) | (uint32_t)(uint16_t)(v[1] * 16) << 16); word((uint16_t)(v[2] * 16)); } }
+        dl[0] = dl_n - 1; DC_FlushRange(dl, dl_n * 4); if (L) m.loud = dl; else m.ink = dl;
+    }
+    n_pool = 0; return m;
 }
 // lines on the ground, or the rails they turn into when Loud: drawn with the city, made again only when they change
 static void ribbon(vec a, vec b, float w, bool rail, uint16_t c) { vec d = vsub(b, a); float l = vlen(d); if (l < .05f) return; vec s = rail && absf(d.y) > l * .9f ? V(1, 0, 0) : vnorm(V(d.z, 0, -d.x)), u = V(0, 1, 0); s = vmul(s, w); Mat m = mat(31, c, 45); m_quad(vadd(a, s), vadd(b, s), vsub(b, s), vsub(a, s), u, m); if (rail) { m_quad(vadd(a, s), vadd(b, s), vsub(b, s), vsub(a, s), V(0, -1, 0), m); u = V(0, w, 0); m_quad(vadd(a, u), vadd(b, u), vsub(b, u), vsub(a, u), s, m); m_quad(vadd(a, u), vadd(b, u), vsub(b, u), vsub(a, u), vmul(s, -1), m); } }
@@ -148,7 +151,7 @@ static vec org;
 void at_world(vec o) { org = o; load(view, o.x, o.y, o.z); }
 void at_basis(vec p, vec r, vec n, vec f, float s) { load(view, p.x, p.y, p.z); float k = 4096 * s; const vec *a[3] = {&r, &n, &f}; for (int i = 0; i < 3; i++) { MATRIX_MULT3x3 = (int32_t)(a[i]->x * k); MATRIX_MULT3x3 = (int32_t)(a[i]->y * k); MATRIX_MULT3x3 = (int32_t)(a[i]->z * k); } }
 void draw_model(Model m) { uint32_t *l = colour ? m.loud : m.ink; if (l) glCallList(l); }
-static bool textured; static uint32_t flagsof(int f, int id) { return POLY_ALPHA(31) | POLY_ID(id) | (f & 2 ? POLY_CULL_NONE : POLY_CULL_FRONT) | (f & 1 ? 0 : POLY_FOG); }
+static bool textured; static uint32_t flagsof(int f, int id) { return POLY_ALPHA(f >> 8 ? f >> 8 : 31) | POLY_ID(id) | (f & 2 ? POLY_CULL_NONE : POLY_CULL_FRONT) | (f & 1 ? 0 : POLY_FOG); }
 void pen(int ink, uint16_t loud, int id, int f) { GFX_TEX_FORMAT = 0; textured = false; GFX_POLY_FORMAT = flagsof(f, id); GFX_BEGIN = GL_QUADS; GFX_COLOR = colour ? loud : G(ink); }
 void pen_tex(int t, int ink, uint16_t loud, int id) { GFX_TEX_FORMAT = tex_word[t]; GFX_PAL_FORMAT = pal_at[t][colour]; textured = true; GFX_POLY_FORMAT = flagsof(2, id); GFX_BEGIN = GL_QUADS; GFX_COLOR = colour ? loud : G(ink); }
 static inline void vert(vec p) { int x = (int)((p.x - org.x) * 256), y = (int)((p.y - org.y) * 256), z = (int)((p.z - org.z) * 256); GFX_VERTEX16 = (uint16_t)x | (uint32_t)(uint16_t)y << 16; GFX_VERTEX16 = (uint16_t)z; }
@@ -164,7 +167,7 @@ bool seen(vec p, float r, float *dist) { vec d = vsub(p, eye); float f = dot(d, 
 static void sv(float x, float y, float z) { op(OP_V16); word((uint16_t)(int)(x * 256) | (uint32_t)(uint16_t)(int)(y * 256) << 16); word((uint16_t)(int)(z * 256)); }
 static void sc(int c) { op(OP_COLOR); word(c); }
 static uint32_t *sky_make(bool loud) {
-    static const float Y[5] = {-14, 4, 16, 40, 90}; static const uint8_t tone[5] = {13, 13, 9, 5, 2}; static const uint16_t band[4] = {0x2D5F, 0x355F, 0x4C38, 0x4809};
+    static const float Y[5] = {-14, 4, 16, 40, 90}; static const uint8_t tone[5] = {13, 12, 5, 1, 0}; static const uint16_t band[4] = {0x2D5F, 0x355F, 0x4C38, 0x4809};
     dl_cap = 2600; dl = malloc(dl_cap * 4); if (!dl) return 0; dl_n = 1; cmd_n = 0; op(OP_TEX); word(0); op(OP_POLY); word(POLY_ALPHA(31) | POLY_ID(63) | POLY_CULL_NONE); op(OP_BEGIN); word(GL_QUADS);
     for (int i = 0; i < 12; i++) { float a = i * PI / 6, b = a + PI / 6, sa = sinf(a), ca = cosf(a), sb = sinf(b), cb = cosf(b); for (int k = 0; k < 4; k++) { float q = k == 3 ? 50 : 100; sc(loud ? band[k] : G(tone[k])); sv(sa * 100, Y[k], ca * 100); sv(sb * 100, Y[k], cb * 100); sc(loud ? band[k] : G(tone[k + 1])); sv(sb * q, Y[k + 1], cb * q); sv(sa * q, Y[k + 1], ca * q); } }
     static const float R_[3] = {34, 26, 20}; static const uint8_t t_[3] = {12, 16, 20}; static const uint16_t l_[3] = {0x451C, 0x31BF, 0x1E9F}; float X = 6, H = 27, Z = 96;       // the moon sits at the river end

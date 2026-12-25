@@ -9,7 +9,7 @@
 int ui_page = UI_TITLE; bool opt_goofy; static int cur[8]; static uint8_t buf[256 * 192] __attribute__((aligned(32))); static char note[40]; static float note_t; static bool lit;
 void ui_init(void) {
     videoSetModeSub(MODE_5_2D); vramSetBankC(VRAM_C_SUB_BG); bgInitSub(3, BgType_Bmp8, BgSize_B8_256x256, 0, 0);
-    static const uint16_t p[8] = {RGB15(28, 27, 25), RGB15(3, 3, 3), RGB15(6, 2, 15), RGB15(31, 31, 0), RGB15(31, 8, 18), RGB15(5, 31, 31), RGB15(31, 31, 31), RGB15(31, 18, 2)}; for (int i = 0; i < 8; i++) BG_PALETTE_SUB[i] = p[i];
+    static const uint16_t p[8] = {RGB15(3, 3, 3), RGB15(28, 27, 25), RGB15(6, 2, 15), RGB15(31, 31, 0), RGB15(31, 8, 18), RGB15(5, 31, 31), RGB15(31, 31, 31), RGB15(31, 18, 2)}; for (int i = 0; i < 8; i++) BG_PALETTE_SUB[i] = p[i];
 }
 void ui_say(const char *s) { strncpy(note, s, sizeof note - 1); note_t = 2.6f; }
 
@@ -50,7 +50,7 @@ void ui_step(uint32_t dn) {
 static void at_(float (*o)[2], const float (*p)[2], int n, float cx, float cy, float a, float s) { float c = cosf(a) * s, d = sinf(a) * s; for (int i = 0; i < n; i++) { o[i][0] = cx + p[i][0] * c - p[i][1] * d; o[i][1] = cy + p[i][0] * d + p[i][1] * c; } }
 static void deck(float cx, float cy, float a, float roll) {
     enum { L = 92, W = 26, N = 9 }; float w = absf(cosf(roll)), p[N * 2][2], q[N * 2][2], h = maxf(3, W * w); bool under = cosf(roll) < 0; for (int s = 0; s < 2; s++) for (int i = 0; i < N; i++) { float b = -PI / 2 + i * PI / (N - 1), k = s ? -1 : 1; p[s * N + i][0] = k * (L - W + cosf(b) * W); p[s * N + i][1] = k * sinf(b) * h; }
-    at_(q, p, N * 2, cx, cy, a, 1); d_poly(q, N * 2, lit ? under ? 7 : 5 : 0); if (under && !lit) for (int y = (int)cy - 80; y < cy + 80; y++) if (y >= 0 && y < 192) { uint8_t *r = buf + y * 256; for (int i = 0; i < N * 2; i++) { (void)i; } float ca = cosf(-a), sa = sinf(-a); for (int x = y & 1; x < 256; x += 2) { float X = (x - cx) * ca - (y - cy) * sa, Y = (x - cx) * sa + (y - cy) * ca; if (absf(X) < L - 10 && absf(Y) < h) r[x] = 1; } }
+    at_(q, p, N * 2, cx, cy, a, 1); d_poly(q, N * 2, lit ? under ? 7 : 5 : under ? CHECK : 0);
     d_loop(q, N * 2, FG, 2); float ca = cosf(a), sa = sinf(a);
 #define PT(X, Y) (int)(cx + (X) * ca - (Y) * sa), (int)(cy + (X) * sa + (Y) * ca)
     if (!under) { { static int8_t gr[110][2]; if (!gr[0][0]) for (int i = 0; i < 110; i++) { gr[i][0] = (int8_t)((hashf(i, 1, 1) - .5f) * L * 1.7f) | 1; gr[i][1] = (int8_t)((hashf(i, 2, 1) - .5f) * 100); } int c = (int)(ca * 256), s = (int)(sa * 256), k = (int)(h * 1.6f * 2.56f); for (int i = 0; i < 110; i++) { int x = gr[i][0], y = gr[i][1] * k >> 8; d_dot((int)cx + ((x * c - y * s) >> 8), (int)cy + ((x * s + y * c) >> 8), FG); } } for (int z = -1; z <= 1; z += 2) for (int e = -5; e <= 5; e += 10) for (int f = -5; f <= 5; f += 10) d_circ(PT(z * 52 + f, e * w), 1, FG); }
@@ -62,19 +62,19 @@ static void shoe(float cx, float cy, float a) {
 static void head(const char *s) { int h = 22, g = 6; while (d_deco_w(s, h, g) > 236 && h > 10) { h -= 2; if (g > 3) g--; } d_deco(s, 128, 12, h, 2, lit ? 3 : 1, g); }
 static void beat(float u, const char *s, bool on, int y) { int x = 24 + (int)(u * 208); d_dia(x, y, 6, BGC); d_dia(x, y, 5, FG); if (!on) d_dia(x, y, 3, BGC); d_mid(s, x, y + 10, FG); }
 static void riding(float t) {
-    static float fl, fr, a1, a2; int m = sk.mode; bool fk = sk.fakie != sk.goofy; float a = m == M_GRIND ? clampf(sk.gyaw, -1.2f, 1.2f) * .6f : sk.lean * -.05f, by = 97; const char *title = sk.last_t > 0 ? sk.last : m == M_SLAM ? "Slam" : sk.man_on ? sk.man_on > 0 ? "Manual" : "Nose manual" : m == M_WALL ? "Wall ride" : "";
-    if (sk.shove_v) a += sk.shove; float roll = sk.roll; if (m == M_GRIND) { for (int i = 0; i < 12; i++) if (!lit) d_tone(0, 80, 256, 32, 4); d_rect(0, 78, 256, 2, FG); d_rect(0, 113, 256, 2, FG); }
-    bool flying = sk.roll_v || sk.shove_v; float w1 = 0, w2 = 0; a1 = .12f; a2 = -.08f; if (m == M_ROLL && sk.push_t > 0) { w1 = -34 * sinf(clampf(sk.push_t / .6f, 0, 1) * PI); } if (flying) { w1 = 26; w2 = -24; a2 = sk.roll_v > 0 ? -.6f : .6f; } fl += (w1 - fl) * .35f; fr += (w2 - fr) * .35f;
+    static float fl, fr, a1, a2; int m = sk.mode; bool fk = sk.fakie != sk.goofy; float a = m == M_GRIND ? clampf(sk.gyaw, -.34f, .34f) : sk.lean * -.05f, by = 97; const char *title = sk.last_t > 0 ? sk.last : m == M_SLAM ? "Slam" : sk.man_on ? sk.man_on > 0 ? "Manual" : "Nose manual" : m == M_WALL ? "Wall ride" : "";
+    if (sk.shoves) a += sk.shove; float roll = sk.roll; if (m == M_GRIND) { if (!lit) d_tone(0, 80, 256, 32, 4); d_rect(0, 78, 256, 2, FG); d_rect(0, 113, 256, 2, FG); }
+    bool flying = sk.kicks || sk.shoves; float w1 = 0, w2 = 0; a1 = .12f; a2 = -.08f; if (m == M_ROLL && sk.push_t > 0) { w1 = -44 * sinf(clampf(sk.push_t, 0, 1) * PI); } if (flying) { w1 = 26; w2 = -24; a2 = sk.roll_v > 0 ? -.6f : .6f; } fl += (w1 - fl) * .35f; fr += (w2 - fr) * .35f;
     deck(128, by, a + (m == M_SLAM ? sk.slam_t * 3 : 0), roll); int bx = fk ? 184 : 72, fx = fk ? 72 : 184; if (m == M_SLAM) { shoe(40, 70, 1.9f); shoe(220, 130, -.7f); for (int i = 0; i < 50; i++) { float b = hashf(i, 1, 7) * 6.28f, r = 30 + hashf(i, 2, 7) * 90; d_rect(128 + (int)(cosf(b) * r), 96 + (int)(sinf(b) * r * .4f), 1 + (i & 1), 1, FG); } }
-    else if (ride == R_BOARD) { shoe(bx, by + 3 - fl, a1); shoe(fx, by - 2 + fr, a2); if (sk.grab) for (int k = 0; k < 4; k++) { int x = 112 + k * 8; d_rect(x - 1, 101 - (k == 1 || k == 2 ? 4 : 0), 8, 40, BGC); d_rect(x, 102 - (k == 1 || k == 2 ? 4 : 0), 6, 40, FG); } }
+    else if (ride == R_BOARD) { float C = m == M_GRIND ? cosf(a) : 1, S = m == M_GRIND ? sinf(a) : 0; shoe(128 + (bx - 128) * C, by + 3 - fl + (bx - 128) * S, a1 + (S ? a : 0)); shoe(128 + (fx - 128) * C, by - 2 + fr + (fx - 128) * S, a2 + (S ? a : 0)); if (sk.grab) for (int k = 0; k < 4; k++) { int x = 112 + k * 8; d_rect(x - 1, 101 - (k == 1 || k == 2 ? 4 : 0), 8, 40, BGC); d_rect(x, 102 - (k == 1 || k == 2 ? 4 : 0), 6, 40, FG); } }
     else d_mid(ride_name[ride], 128, by - 3, FG);
     if (*title) head(title);
     int y = 158; char b[40];
     if (sk.ask == 1) { d_rect(20, 120, 216, 60, BGC); d_frame(20, 120, 216, 60, FG); d_deco("Take it", 128, 128, 18, 2, FG, 5); d_mid("B  YES        X  NO", 128, 160, FG); }
-    else if (m == M_GRIND || sk.man_on) { float q = m == M_GRIND ? sk.bal : sk.man; d_line(48, y, 208, y, FG, 1); for (int x = 48; x <= 208; x += 40) d_line(x, y - (x == 128 ? 7 : 3), x, y + (x == 128 ? 7 : 3), FG, 1); d_dia(128 + (int)(clampf(q, -1, 1) * 78), y, 7, lit ? 3 : 1); d_mid(m == M_GRIND ? "L / R HOLDS THE BALANCE" : "UP / DOWN HOLDS THE BALANCE", 128, y + 15, FG); }
+    else if (m == M_GRIND || sk.man_on) { float q = m == M_GRIND ? sk.bal : sk.man; d_line(48, y, 208, y, FG, 1); for (int x = 48; x <= 208; x += 40) d_line(x, y - (x == 128 ? 7 : 3), x, y + (x == 128 ? 7 : 3), FG, 1); d_dia(128 + (int)(clampf(q, -1, 1) * 78), y, 7, lit ? 3 : 1); d_mid(m == M_GRIND ? "LEFT / RIGHT HOLDS THE BALANCE" : "UP / DOWN HOLDS THE BALANCE", 128, y + 15, FG); }
     else if (m == M_WALL && sk.tag_n > 0) { static const float A[3][2] = {{0, -11}, {11, 9}, {-11, 9}}; for (int i = 0; i < sk.tag_n; i++) { float q[3][2]; at_(q, A, 3, 76 + i * 34, 160, (sk.tag_seq >> (i * 2) & 3) * PI / 2, i ? .8f : 1.3f); d_poly(q, 3, i ? 6 : 3); } }
     else if (sk.load > 0 || (m == M_AIR && (flying || sk.air_t < 1.2f))) { bool air = m == M_AIR; d_line(24, y, 232, y, FG, 1); beat(0, "LOAD", sk.load > 0 || air, y); beat(.3f, "POP", air, y); beat(.5f, "FLICK", flying, y); beat(.86f, "CATCH", air && !flying && sk.air_t > .3f && sk.last_t > 0, y); if (air) { float turn = maxf(absf(sk.roll), absf(sk.shove)) / (2 * PI); d_rect(24 + 104, y - 1, (int)(clampf(turn, 0, 1) * 75), 3, lit ? 3 : 1); } }
-    else { if (sk.in_line && sk.tricks) { snprintf(b, sizeof b, "LINE  %d", sk.tricks); d_mid(b, 128, 148, FG); } d_mid(m == M_SLAM ? "SELECT  TRY AGAIN" : sk.spd < 1 && m == M_ROLL ? "A PUSH   B HOLD, THEN UP LEFT RIGHT Y" : m == M_AIR && sk.vert ? "L / R SPIN    BOTH TO GRAB" : "", 128, 164, FG); }
+    else { if (sk.in_line && sk.tricks) { snprintf(b, sizeof b, "LINE  %d", sk.tricks); d_mid(b, 128, 148, FG); } d_mid(m == M_SLAM ? "SELECT  TRY AGAIN" : sk.spd < 1 && m == M_ROLL ? "UP TO GO    B OLLIE    Y GET OFF" : m == M_AIR && sk.vert ? "Y FLIP   A GRAB   X GRIND   L R SPIN" : "", 128, 164, FG); }
     if (lit) { d_rect(20, 184, 216, 4, 1); d_rect(20, 184, (int)(216 * sk.loud / 90), 4, 3); for (int i = 0; i < 5; i++) d_dia(14 + i * 57, 60 + (int)(sinf(t * 6 + i * 1.7f) * 9), 3 + (i & 1) * 2, 3 + i % 3); }
 }
 #define MX(z) (int)(((z) + 30) * .382f)
@@ -111,7 +111,7 @@ static void menus(void) {
 }
 static void title(float t) {
     d_frame(4, 4, 248, 184, 1); deck(128, 58, sinf(t * .5f) * .08f, 0); if ((int)(t * 1.5f) & 1) d_mid("PRESS A", 128, 98, 1);
-    static const char *const L[][2] = {{"A", "PUSH"}, {"HOLD B", "LOAD, THEN UP LEFT RIGHT OR Y"}, {"L R", "LEAN, SPIN, BALANCE. BOTH: GRAB"}, {"Y", "OFF AND ON THE BOARD"}, {"START", "RIDES, OPTIONS, CHEATS"}}; for (int i = 0; i < 5; i++) { d_text(L[i][0], 62 - d_width(L[i][0]), 116 + i * 13, 1, 1); d_text(L[i][1], 70, 116 + i * 13, 1, 1); }
+    static const char *const L[][2] = {{"UP", "GO.  DOWN STOPS"}, {"B", "HOLD, LET GO TO OLLIE"}, {"Y", "FLIP + ANY DIRECTION"}, {"A", "GRAB + ANY DIRECTION"}, {"X", "GRIND"}, {"L R", "SPIN. BOTH: OFF THE BOARD"}}; for (int i = 0; i < 6; i++) { d_text(L[i][0], 62 - d_width(L[i][0]), 113 + i * 12, 1, 1); d_text(L[i][1], 70, 113 + i * 12, 1, 1); }
 }
 void ui_draw(float t) {                                                  // drawn on one picture, sent on the next
     static bool sent = true; if (!sent) { sent = true; DC_FlushRange(buf, sizeof buf); dmaCopyWords(3, buf, BG_GFX_SUB, sizeof buf); return; } sent = false;

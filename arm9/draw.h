@@ -3,6 +3,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 typedef struct { uint8_t *b; int w, h; } Pad;
+#define CHECK 254                                                       // for d_poly: every other dot
 extern Pad pad;                                                         // where everything below draws
 void d_clear(int c); void d_dot(int x, int y, int c); void d_rect(int x, int y, int w, int h, int c); void d_tone(int x, int y, int w, int h, int tone);   // tone 0-16, dots of 1 on 0
 void d_line(int x0, int y0, int x1, int y1, int c, int w); void d_frame(int x, int y, int w, int h, int c); void d_poly(const float (*p)[2], int n, int c); void d_loop(const float (*p)[2], int n, int c, int w); void d_circ(int x, int y, int r, int c); void d_dia(int x, int y, int r, int c);

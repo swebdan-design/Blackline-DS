@@ -1,43 +1,36 @@
 // The skater, what he rides, and everything in the street that moves or changes.
 #include "gfx.h"
 #include <string.h>
-// ---------------------------------------------------------------- poses: joints in body heights. On a board he faces +x and the board runs along z
-typedef struct { float hip[3], neck[3], head[3], knee[2][3], foot[2][3], elb[2][3], hand[2][3]; } Pose;
-enum { P_CRUISE, P_PUSH1, P_PUSH2, P_CROUCH, P_POP, P_FLICK, P_TUCK, P_CROOK, P_MANUAL, P_GRAB, P_SLAM, P_SURF, P_SIT, P_HANG, P_FALL, N_POSE };
-static const Pose pose[N_POSE] = {
-    [P_CRUISE] = {{-.07f, .4f, -.03f}, {.06f, .67f, .03f}, {.1f, .8f, .08f}, {{.14f, .27f, .17f}, {.14f, .25f, -.17f}}, {{0, .04f, .19f}, {0, .04f, -.19f}}, {{.09f, .56f, .2f}, {-.04f, .55f, -.16f}}, {{.13f, .44f, .32f}, {-.08f, .42f, -.3f}}},
-    [P_PUSH1] = {{-.05f, .44f, .05f}, {.06f, .7f, .16f}, {.09f, .81f, .24f}, {{.1f, .27f, .2f}, {-.02f, .27f, .12f}}, {{0, .04f, .17f}, {-.17f, -.07f, .12f}}, {{.14f, .62f, .02f}, {-.1f, .6f, .26f}}, {{.16f, .52f, -.14f}, {-.08f, .52f, .42f}}},
-    [P_PUSH2] = {{-.05f, .42f, .05f}, {.07f, .66f, .2f}, {.1f, .77f, .29f}, {{.1f, .26f, .21f}, {-.1f, .27f, -.14f}}, {{0, .04f, .17f}, {-.17f, .02f, -.42f}}, {{.12f, .58f, .3f}, {-.1f, .6f, -.02f}}, {{.12f, .5f, .44f}, {-.16f, .52f, -.2f}}},
-    [P_CROUCH] = {{-.14f, .22f, -.02f}, {.12f, .42f, .03f}, {.18f, .53f, .07f}, {{.2f, .24f, .16f}, {.2f, .22f, -.16f}}, {{0, .04f, .19f}, {0, .04f, -.19f}}, {{.18f, .36f, .26f}, {0, .38f, -.24f}}, {{.2f, .22f, .4f}, {-.1f, .42f, -.44f}}},
-    [P_POP] = {{-.06f, .42f, -.02f}, {.06f, .7f, .03f}, {.1f, .83f, .06f}, {{.2f, .3f, .17f}, {.2f, .32f, -.17f}}, {{0, .06f, .2f}, {0, .06f, -.2f}}, {{.06f, .8f, .24f}, {-.02f, .78f, -.24f}}, {{.06f, .92f, .44f}, {-.06f, .9f, -.44f}}},
-    [P_FLICK] = {{-.1f, .47f, -.03f}, {.03f, .73f, 0}, {.07f, .86f, .04f}, {{.2f, .5f, .2f}, {.19f, .42f, -.17f}}, {{-.12f, .3f, .36f}, {0, .22f, -.17f}}, {{.02f, .82f, .24f}, {-.02f, .74f, -.24f}}, {{.05f, .98f, .4f}, {.02f, .8f, -.45f}}},
-    [P_TUCK] = {{-.12f, .44f, -.02f}, {.04f, .68f, .03f}, {.09f, .81f, .07f}, {{.2f, .46f, .2f}, {.2f, .45f, -.18f}}, {{.02f, .24f, .2f}, {.02f, .24f, -.2f}}, {{.04f, .78f, .24f}, {-.02f, .72f, -.23f}}, {{.08f, .9f, .42f}, {-.02f, .62f, -.42f}}},
-    [P_CROOK] = {{-.1f, .36f, .06f}, {.08f, .61f, .1f}, {.13f, .73f, .14f}, {{.18f, .26f, .24f}, {.17f, .27f, -.12f}}, {{0, .04f, .22f}, {0, .04f, -.18f}}, {{.1f, .66f, .32f}, {0, .66f, -.14f}}, {{.12f, .8f, .48f}, {-.06f, .84f, -.32f}}},
-    [P_MANUAL] = {{-.08f, .38f, -.2f}, {.08f, .63f, -.13f}, {.13f, .75f, -.08f}, {{.18f, .3f, .1f}, {.17f, .22f, -.27f}}, {{0, .04f, .2f}, {0, .04f, -.24f}}, {{.1f, .62f, .09f}, {0, .62f, -.35f}}, {{.12f, .66f, .28f}, {-.04f, .76f, -.5f}}},
-    [P_GRAB] = {{-.13f, .3f, -.02f}, {.08f, .5f, -.02f}, {.14f, .61f, .02f}, {{.17f, .31f, .16f}, {.17f, .31f, -.14f}}, {{0, .04f, .2f}, {0, .04f, -.2f}}, {{.05f, .64f, .2f}, {.2f, .3f, -.08f}}, {{.02f, .84f, .32f}, {.12f, .03f, 0}}},
-    [P_SLAM] = {{0, .08f, 0}, {.06f, .12f, .3f}, {.1f, .16f, .44f}, {{.2f, .26f, -.12f}, {-.14f, .06f, -.26f}}, {{.16f, .38f, -.36f}, {-.1f, .02f, -.52f}}, {{.26f, .06f, .42f}, {-.2f, .26f, .3f}}, {{.3f, .03f, .62f}, {-.34f, .46f, .42f}}},
-    [P_SURF] = {{-.14f, .31f, -.03f}, {.1f, .53f, .03f}, {.17f, .64f, .07f}, {{.21f, .27f, .2f}, {.2f, .25f, -.2f}}, {{0, .04f, .24f}, {0, .04f, -.24f}}, {{.12f, .62f, .24f}, {-.04f, .6f, -.22f}}, {{.2f, .78f, .42f}, {-.14f, .8f, -.36f}}},
-    // these face +z
-    [P_SIT] = {{0, .1f, -.12f}, {0, .39f, -.16f}, {0, .52f, -.13f}, {{-.12f, .2f, .12f}, {.12f, .2f, .12f}}, {{-.1f, 0, .22f}, {.1f, 0, .22f}}, {{-.22f, .4f, -.02f}, {.22f, .4f, -.02f}}, {{-.3f, .55f, .1f}, {.3f, .55f, .1f}}},
-    [P_HANG] = {{0, .36f, .02f}, {0, .66f, 0}, {.02f, .78f, .05f}, {{-.08f, .3f, .22f}, {.08f, .24f, .14f}}, {{-.07f, .08f, .1f}, {.07f, 0, 0}}, {{-.2f, .56f, .06f}, {.11f, .84f, .02f}}, {{-.26f, .42f, .18f}, {.05f, 1.02f, .02f}}},
-    [P_FALL] = {{0, .44f, 0}, {0, .72f, .03f}, {0, .85f, .07f}, {{-.12f, .3f, .14f}, {.12f, .24f, .02f}}, {{-.13f, .08f, .06f}, {.13f, .02f, -.1f}}, {{-.24f, .76f, .02f}, {.24f, .76f, .02f}}, {{-.38f, .86f, .08f}, {.38f, .86f, .08f}}}};
-static Pose now_;
-static void toward(const Pose *p, float u) { float *a = (float *)&now_; const float *b = (const float *)p; for (unsigned i = 0; i < sizeof(Pose) / 4; i++) a[i] += (b[i] - a[i]) * u; }
-static void walking(Pose *p, float ph, float amt) {                       // facing +z
-    float s = sinf(ph * 2 * PI) * amt, c = cosf(ph * 2 * PI) * amt, up = absf(s) * .02f; *p = (Pose){{0, .47f - up, 0}, {0, .77f - up, .02f + .03f * amt}, {0, .9f - up, .05f + .04f * amt}, {{-.07f, .26f, s * .13f + .04f}, {.07f, .26f, -s * .13f + .04f}}, {{-.07f, .03f + maxf(0, c) * .1f, s * .22f}, {.07f, .03f + maxf(0, -c) * .1f, -s * .22f}}, {{-.16f, .6f, -s * .08f - .02f}, {.16f, .6f, s * .08f - .02f}}, {{-.17f, .46f, -s * .2f + .05f}, {.17f, .46f, s * .2f + .05f}}};
+// ---------------------------------------------------------------- the body. Lengths in body heights: x the way his chest faces on a board, y up, z along the board.
+// Only hips, neck, head, hands and feet are ever placed. Knees and elbows are worked out, so arms and legs never stretch.
+typedef struct { vec hip, neck, head, foot[2], hand[2]; float tw, toe[2]; } Rig;      // tw: how far the chest has turned from x towards z. toe: the same for each foot
+#define LEG .25f
+#define ARM .165f
+#define DECK .068f                                                      // how far the grip is above the ground
+static Rig rig;
+static void ease_to(vec *a, vec b, float k) { *a = vlerp(*a, b, k); }
+static vec chestdir(float tw) { return V(cosf(tw), 0, sinf(tw)); }
+static vec joint(vec a, vec c, float len, vec pole) {                      // the knee or elbow between a and c
+    vec d = vsub(c, a); float l2 = dot(d, d), h2 = len * len - l2 * .25f; vec m = vmad(a, d, .5f); if (h2 <= 0 || l2 < 1e-5f) return m; pole = vmad(pole, d, -dot(pole, d) / l2); return vmad(m, vnorm(pole), vsqrt(h2));
+}
+static float key(const float (*k)[4], int n, float u, int c) { int i = 0; while (i < n - 2 && u > k[i + 1][0]) i++; float q = clampf((u - k[i][0]) / (k[i + 1][0] - k[i][0]), 0, 1); return k[i][c] + (k[i + 1][c] - k[i][c]) * q; }
+// facing forwards: walking, sitting, hanging, falling
+static void facing(Rig *g, float hy, float hz, float lean, float hd) { g->tw = PI / 2; g->toe[0] = g->toe[1] = PI / 2; g->hip = V(0, hy, hz); g->neck = V(0, hy + .3f * cosf(lean), hz + .3f * sinf(lean)); g->head = vadd(g->neck, V(0, .105f, .02f + .06f * sinf(lean) + hd)); }
+static void walking(Rig *g, float ph, float amt) {
+    float a = ph * 2 * PI, s = sinf(a), c = cosf(a), w = minf(1, amt), run = clampf(amt - .8f, 0, 1); facing(g, .5f - .015f * w - .03f * run + absf(c) * .02f * w, 0, .05f + .06f * w + .16f * run, 0);
+    for (int i = 0; i < 2; i++) { float q = i ? -s : s, up = maxf(0, i ? -c : c); g->foot[i] = V(i ? .055f : -.055f, .045f + up * (.09f + .13f * run) * w, q * (.17f + .1f * run) * w - run * up * .05f); g->hand[i] = V(i ? .17f : -.17f, g->neck.y - .3f + run * .13f + absf(q) * .04f * w, g->neck.z - q * (.16f + .06f * run) * w + run * .06f); }
 }
 
 // ---------------------------------------------------------------- models, built once from the same calls as the city, at 8 times size
-static Model limb_, board_, rides_[N_RIDE], wheel_, plank_, barrier_, cone_, pill_, post_;
+static Model limb_, flare_, shoe_, board_, thigh_, shin_, hips_, torso_, arm_, fore_, hand_, head_, rides_[N_RIDE], wheel_, plank_, barrier_, cone_, pill_, post_;
 static void mbox(float x, float y, float z, float hx, float hy, float hz, Mat s, Mat t) { m_box(x * 8, z * 8, hx * 8, hz * 8, (y - hy) * 8, (y + hy) * 8, s, t); m_quad(V((x - hx) * 8, (y - hy) * 8, (z - hz) * 8), V((x + hx) * 8, (y - hy) * 8, (z - hz) * 8), V((x + hx) * 8, (y - hy) * 8, (z + hz) * 8), V((x - hx) * 8, (y - hy) * 8, (z + hz) * 8), V(0, -1, 0), s); }
 static void mbar(float ax, float ay, float az, float bx, float by, float bz, float r, Mat m) { vec a = V(ax * 8, ay * 8, az * 8), b = V(bx * 8, by * 8, bz * 8); m_bar(a, b, r * 8, m); m_bar(b, a, r * 8, m); }
 static void wheels(float w, float l, float r) { Mat p = mat(31, 0x33FF, 58); for (int s = -1; s <= 1; s += 2) for (int e = -1; e <= 1; e += 2) mbox(s * w, r, e * l, r * .5f, r, r, p, p); }
 void skater_models(void) {
-    model_begin(); { enum { N = 6 }; float c[N + 1], s[N + 1]; for (int i = 0; i <= N; i++) { c[i] = cosf(i * 2 * PI / N) * 8; s[i] = sinf(i * 2 * PI / N) * 8; } for (int i = 0; i < N; i++) m_quad(V(c[i], 0, s[i]), V(c[i + 1], 0, s[i + 1]), V(c[i + 1] * .88f, 8, s[i + 1] * .88f), V(c[i] * .88f, 8, s[i] * .88f), V(c[i] + c[i + 1], 0, s[i] + s[i + 1]), mat(0, 0, 0)); for (int e = 0; e < 2; e++) { float k = e ? .88f : 1, y = e ? 8 : 0; vec o = V(0, e ? 1 : -1, 0); m_quad(V(c[0] * k, y, s[0] * k), V(c[1] * k, y, s[1] * k), V(c[2] * k, y, s[2] * k), V(c[3] * k, y, s[3] * k), o, mat(0, 0, 0)); m_quad(V(c[3] * k, y, s[3] * k), V(c[4] * k, y, s[4] * k), V(c[5] * k, y, s[5] * k), V(c[0] * k, y, s[0] * k), o, mat(0, 0, 0)); } } limb_ = model_raw();
-    // the board: grip on top, pale underneath, kicked nose and tail
-    model_begin(); { Mat g = mat(1, 0x7E0A, 52), u = mat(30, 0x1E7F, 57); float w = .27f, y = .27f; vec a[4][2]; static const float Z[4] = {-.98f, -.62f, .62f, .98f}, H[4] = {.17f, 0, 0, .17f}, W[4] = {.17f, 1, 1, .17f}; for (int i = 0; i < 4; i++) { float q = i == 0 || i == 3 ? .15f : w; (void)W; a[i][0] = V(-q * 8, (y + H[i]) * 8, Z[i] * 8); a[i][1] = V(q * 8, (y + H[i]) * 8, Z[i] * 8); }
-        for (int i = 0; i < 3; i++) { vec d = V(0, -.5f, 0); m_quad(a[i][0], a[i][1], a[i + 1][1], a[i + 1][0], V(0, 1, 0), g); m_quad(vadd(a[i][0], d), vadd(a[i][1], d), vadd(a[i + 1][1], d), vadd(a[i + 1][0], d), V(0, -1, 0), u); for (int s = 0; s < 2; s++) m_quad(a[i][s], a[i + 1][s], vadd(a[i + 1][s], d), vadd(a[i][s], d), V(s ? 1 : -1, 0, 0), u); } for (int e = 0; e < 4; e += 3) m_quad(a[e][0], a[e][1], vadd(a[e][1], V(0, -.5f, 0)), vadd(a[e][0], V(0, -.5f, 0)), V(0, 0, e ? 1 : -1), u);
-        wheels(.23f, .52f, .1f); mbar(0, .16f, -.4f, 0, .16f, .4f, .04f, mat(0, 0x3C46, 53)); } board_ = model_end();
+    for (int q = 0; q < 2; q++) { model_begin(); enum { N = 6 }; float c[N + 1], s[N + 1], K = q ? 1.22f : .86f; for (int i = 0; i <= N; i++) { c[i] = cosf(i * 2 * PI / N) * 8; s[i] = sinf(i * 2 * PI / N) * 8; } for (int i = 0; i < N; i++) m_quad(V(c[i], 0, s[i]), V(c[i + 1], 0, s[i + 1]), V(c[i + 1] * K, 8, s[i + 1] * K), V(c[i] * K, 8, s[i] * K), V(c[i] + c[i + 1], 0, s[i] + s[i + 1]), mat(0, 0, 0)); for (int e = 0; e < 2; e++) { float k = e ? K : 1, y = e ? 8 : 0; vec o = V(0, e ? 1 : -1, 0); m_quad(V(c[0] * k, y, s[0] * k), V(c[1] * k, y, s[1] * k), V(c[2] * k, y, s[2] * k), V(c[3] * k, y, s[3] * k), o, mat(0, 0, 0)); m_quad(V(c[3] * k, y, s[3] * k), V(c[4] * k, y, s[4] * k), V(c[5] * k, y, s[5] * k), V(c[0] * k, y, s[0] * k), o, mat(0, 0, 0)); } *(q ? &flare_ : &limb_) = model_raw(); }
+    // made in Blender: see tools/models.py
+#define MADE(to, name, N, how) model_begin(); m_model(name, N, V(0, 0, 0), 8, 0); to = how()
+    MADE(shoe_, m_shoe, N_SHOE, model_end); MADE(board_, m_board, N_BOARD, model_end); MADE(thigh_, m_thigh, N_THIGH, model_raw); MADE(shin_, m_shin, N_SHIN, model_raw); MADE(hips_, m_hips, N_HIPS, model_raw); MADE(torso_, m_torso, N_TORSO, model_raw); MADE(arm_, m_arm, N_ARM, model_raw); MADE(fore_, m_fore, N_FORE, model_raw); MADE(hand_, m_hand, N_HAND, model_raw); MADE(head_, m_head, N_HEAD, model_raw);
     // shopping trolley
     model_begin(); { Mat w = mat(28, 0x7FFF, 56), k = mat(2, 0x4C1F, 53); wheels(.45f, .7f, .13f); mbox(0, .42f, 0, .5f, .04f, .85f, k, k); for (int s = -1; s <= 1; s += 2) { for (int j = 0; j < 4; j++) mbar(s * .6f, .6f + j * .28f, -.95f, s * .6f, .6f + j * .28f, 1.05f, .035f, w); for (int j = 0; j < 4; j++) mbar(s * .6f, .45f, -.9f + j * .63f, s * .6f, 1.45f, -.95f + j * .66f, .035f, w); } for (int j = 0; j < 4; j++) { mbar(-.6f, .6f + j * .28f, 1.05f, .6f, .6f + j * .28f, 1.05f, .035f, w); mbar(-.6f, .6f + j * .28f, -.95f, .6f, .6f + j * .28f, -.95f, .035f, w); } mbar(-.62f, 1.6f, -1.15f, .62f, 1.6f, -1.15f, .07f, mat(31, 0x2A7F, 57)); } rides_[R_TROLLEY] = model_end();
     // office chair
@@ -56,43 +49,104 @@ void skater_models(void) {
 
 // ---------------------------------------------------------------- the skater
 static vec O, R_, N_, F_; static float HT = 2.75f, flat_ = 1;
-static vec J(const float *q) { return vadd(vadd(vmad(O, R_, q[0] * HT * flat_), vmul(N_, q[1] * HT)), vmul(F_, q[2] * HT)); }
-static vec J3(const float *q, float a, float b, float c) { float w[3] = {q[0] + a, q[1] + b, q[2] + c}; return J(w); }
-static void limb(vec a, vec b, float r, int ink, uint16_t loud, int id) {
-    r *= HT; vec d = vsub(b, a); float l = vlen(d); vec y = l > .001f ? vmul(d, 1 / l) : V(0, 1, 0), x = cross(y, absf(dot(y, F_)) > .8f ? R_ : F_); x = vnorm(x); vec z = cross(x, y); a = vmad(a, y, -r * .55f);
+static vec J(vec q) { return vadd(vadd(vmad(O, R_, q.x * HT * flat_), vmul(N_, q.y * HT)), vmul(F_, q.z * HT)); }
+static vec Jd(vec q) { return vadd(vadd(vmul(R_, q.x), vmul(N_, q.y)), vmul(F_, q.z)); }
+// one part of him from a to b. wide: radius across, along 'across'. deep: the other way
+static void part(Model m, vec a, vec b, vec across, float wide, float deep, int ink, uint16_t loud, int id) {
+    wide *= HT; deep *= HT; vec y = vsub(b, a); vec x = vmad(across, y, -dot(across, y) / maxf(dot(y, y), 1e-5f)); x = vnorm(x); vec z = vnorm(cross(x, y));
     if (flat_ < 1) { x = vmad(x, R_, -dot(x, R_) * .9f); z = vmad(z, R_, -dot(z, R_) * .9f); }
-    at_basis(a, vmul(x, r), vmul(y, l + r * 1.1f), vmul(z, r), .125f); pen(ink, loud, id, 1); draw_model(limb_);
+    at_basis(a, vmul(x, wide), y, vmul(z, deep), .125f); pen(ink, loud, id, 1); draw_model(m);
 }
-static void person3(const Pose *p, const uint16_t c[4], bool hat) {      // c: top, trousers, shoes, hat
-    static const float zero[3] = {0, 0, 0}; (void)zero; float hd = cheat[C_HEAD] && !hat ? 2.3f : 1; int tr = hat ? 4 : 30, ti = hat ? 49 : 56;
-    for (int i = 0; i < 2; i++) { vec k = J(p->knee[i]), f = J3(p->foot[i], 0, .05f, 0), h = vlerp(J(p->hip), k, .12f); limb(h, k, .07f, tr, c[1], ti + i); limb(k, f, .064f, tr, c[1], ti + i);
-        float t = pose[P_CRUISE].foot[0][0]; (void)t; bool side = !hat && sk.mode != M_WALK && sk.mode != M_SWING && ride == R_BOARD; limb(J3(p->foot[i], side ? -.04f : 0, 0, side ? 0 : -.03f), J3(p->foot[i], side ? .08f : 0, -.005f, side ? 0 : .08f), .037f, 31, c[2], 59);
-        vec s = J3(p->neck, 0, -.05f, i ? -.07f : .07f); if (!side) s = J3(p->neck, i ? .08f : -.08f, -.05f, 0); limb(s, J(p->elb[i]), .047f, 1, c[0], 48); limb(J(p->elb[i]), J(p->hand[i]), .04f, 1, c[0], 48); vec hn = J(p->hand[i]), d = vnorm(vsub(hn, J(p->elb[i]))); limb(hn, vmad(hn, d, .1f), .026f, 24, 0x2DDB, 60); }
-    limb(J3(p->hip, 0, -.03f, 0), J3(p->neck, 0, -.02f, 0), .093f, 1, c[0], 50);
-    vec h = J(p->head), up = vnorm(vsub(h, J(p->neck))); limb(J(p->neck), vmad(h, up, .02f * HT), .04f, 24, 0x2DDB, 61); vec top = vmad(h, up, .05f * HT * hd); limb(vmad(h, up, -.03f), vmad(top, up, -.02f), .052f * hd, 24, 0x2DDB, 61); limb(vmad(top, up, -.06f * hd), top, .062f * hd, 31, hat ? 0x03FF : 0x7FFF, 62); limb(top, vmad(top, up, .045f * HT * hd), .056f * hd, 0, c[3], 51);
-    // a diamond on his back
-    if (!hat) { vec a = J3(p->hip, 0, 0, 0), b = J(p->neck), m = vlerp(a, b, .6f), u = vnorm(vsub(b, a)), side = sk.mode == M_WALK || sk.mode == M_SWING || ride != R_BOARD ? R_ : F_, out = vnorm(cross(side, u)); vec bk = sk.mode == M_WALK || sk.mode == M_SWING || ride != R_BOARD ? vmul(F_, -1) : vmul(R_, -1); if (dot(out, bk) < 0) out = vmul(out, -1); m = vmad(m, out, .108f * HT); at_world(m); pen(31, 0x03FF, 63 - 5, 3); quad(vmad(m, u, .19f), vmad(m, side, .16f), vmad(m, u, -.19f), vmad(m, side, -.16f)); }
+static void person3(const Rig *g, const uint16_t c[4], bool guard_) {     // c: top, trousers, shoes, hat
+    int tr = guard_ ? 4 : 30, ti = guard_ ? 49 : 56; float hd = cheat[C_HEAD] && !guard_ ? 2.2f : 1.2f, ht = g->tw * .5f + (g->tw > 1.4f ? PI / 4 : 0);
+    vec cd = chestdir(g->tw), ax = V(-cd.z, 0, cd.x), hc = chestdir(ht), hx = V(-hc.z, 0, hc.x), AX = Jd(ax), CD = Jd(cd), HX = Jd(hx); vec top = g->neck, up = vnorm(vsub(g->neck, g->hip));
+    for (int i = 0; i < 2; i++) {
+        float s = i ? -1 : 1; vec h = vmad(g->hip, hx, s * .048f), f = g->foot[i], d = vsub(f, h); float l = vlen(d); if (l > LEG * 1.985f) f = vmad(h, d, LEG * 1.985f / l);       // never longer than the leg
+        vec k = joint(h, f, LEG, vadd(vmad(hc, hx, s * .32f), V(0, .1f, 0))), K = J(k), A = J(f); part(thigh_, J(h), vmad(K, vsub(K, J(h)), .05f), HX, .098f, .098f, tr, c[1], ti + i); part(shin_, vmad(K, vsub(A, K), -.06f), vlerp(K, A, .97f), HX, .096f, .096f, tr, c[1], ti + i);
+        vec t = Jd(chestdir(g->toe[i])), n = vnorm(vmad(vsub(K, A), t, -dot(vsub(K, A), t))); if (g->foot[i].y < DECK + .06f || sk.mode != M_WALK) n = N_; float ss = HT / 2.75f * .125f; at_basis(vmad(A, n, -.045f * HT + .105f * HT / 2.75f), vnorm(cross(n, t)), n, t, ss); draw_model(shoe_);
+        vec sh = vmad(vmad(top, ax, s * .078f), up, -.045f), w = g->hand[i]; d = vsub(w, sh); l = vlen(d); if (l > ARM * 1.98f) w = vmad(sh, d, ARM * 1.98f / l); vec e = joint(sh, w, ARM, vadd(vmad(vmul(cd, -.8f), ax, s * .5f), V(0, -.55f, 0))), S = J(sh), E = J(e), W = J(w); part(arm_, S, E, CD, .086f, .086f, 1, c[0], 48 + 2 * i); part(fore_, vmad(E, vsub(E, S), .04f), W, CD, .086f, .086f, 1, c[0], 48 + 2 * i); vec o = vsub(W, E); part(hand_, W, vmad(W, o, .36f), vmul(AX, s), .08f, .08f, 27, 0x3239, 60);
+    }
+    vec H = J(g->hip), T = J(top), U = vnorm(vsub(T, H)); part(hips_, vmad(H, U, -.05f * HT), vmad(H, U, .07f * HT), HX, .1f, .1f, tr, c[1], ti); part(torso_, vmad(H, U, .02f * HT), T, AX, .088f, .096f, 1, c[0], 50);
+    // head: it looks where he is going
+    vec q = J(g->head), u = vnorm(vadd(vsub(q, T), N_)), look = guard_ || sk.mode == M_WALK || sk.mode == M_SWING || ride != R_BOARD ? CD : vnorm(vadd(vmul(CD, .45f), vmul(vnorm(sk.mode == M_SLAM ? CD : sk.v.x * sk.v.x + sk.v.z * sk.v.z > 1 && sk.mode == M_AIR ? sk.v : sk.f), 1))), lx = vnorm(cross(u, look)); look = cross(lx, u); float h = HT * hd;
+    part(limb_, vmad(T, U, -.02f), q, AX, .034f, .034f, 25, 0x2A34, 51); at_basis(vmad(q, u, .012f * h), vmul(lx, .1f * h), vmul(u, .1f * h), vmul(look, .1f * h), .125f); pen(guard_ ? 3 : 1, c[3], 51, 1); draw_model(head_);
+    if (!guard_) { vec m = vmad(vlerp(H, T, .56f), CD, -.083f * HT); at_world(m); pen(31, 0x03FF, 58, 3); quad(vmad(m, U, .2f), vmad(m, AX, .17f), vmad(m, U, -.2f), vmad(m, AX, -.17f)); }      // a diamond on his back
 }
-static void shadow(vec p, float r) { Hit h = world_hit(p); if (h.d > 9 || h.n.y < -.3f) return; vec c = vmad(p, h.n, -h.d + .035f), a = vnorm(cross(h.n, absf(h.n.z) > .8f ? V(1, 0, 0) : V(0, 0, 1))), b = cross(a, h.n); r *= 1 - minf(.5f, h.d * .06f); at_world(c); pen(0, 0x2C09, 3, 2); vec q[8]; for (int i = 0; i < 8; i++) { float t = i * PI / 4; q[i] = vmad(vmad(c, a, cosf(t) * r * .7f), b, sinf(t) * r); } quad(q[0], q[1], q[2], q[3]); quad(q[4], q[5], q[6], q[7]); quad(q[0], q[3], q[4], q[7]); }
+static void shadow(vec p, vec along, float w, float l) {                  // soft, and the shape of what makes it
+    Hit h = world_hit(p); if (h.d > 12 || h.n.y < -.3f) return; vec c = vmad(p, h.n, -h.d + .04f), b = vnorm(vsub(along, vmul(h.n, dot(along, h.n)))), a = cross(h.n, b); float k = 1 - minf(.45f, h.d * .06f); w *= k; l *= k; at_world(c); pen(0, 0x2C09, 3, 2 | (h.d > 3 ? 16 : 22) << 8);
+    static const float C[8] = {1, .7071f, 0, -.7071f, -1, -.7071f, 0, .7071f}; vec q[8]; for (int i = 0; i < 8; i++) q[i] = vmad(vmad(c, a, C[(i + 6) & 7] * w), b, C[i] * l); quad(q[0], q[1], q[2], q[3]); quad(q[4], q[5], q[6], q[7]); quad(q[0], q[3], q[4], q[7]);
+}
+// where he is in a push. Time, then the pushing foot: out, up, along
+static const float PUSH[8][4] = {{0, 0, .108f, -.165f}, {.13f, .08f, .18f, 0}, {.3f, .135f, .045f, .17f}, {.46f, .135f, .045f, -.12f}, {.62f, .13f, .05f, -.4f}, {.74f, .125f, .17f, -.53f}, {.88f, .08f, .2f, -.33f}, {1, 0, .108f, -.165f}};
 void skater_draw(float t) {
-    static float last; float dt = clampf(t - last, 0, .1f); last = t; float k = minf(1, dt * 15); static int pushing; bool board = ride == R_BOARD; HT = 2.75f * (cheat[C_GIANT] ? 2 : 1); flat_ = cheat[C_PAPER] ? .1f : 1; float S = cheat[C_GIANT] ? 2 : 1;
-    vec n = sk.n, f = sk.f, r = vnorm(cross(n, f)); f = cross(r, n); int want = P_CRUISE; bool flipping = sk.roll_v || sk.shove_v;
-    if (sk.mode == M_ROLL) { if (sk.push_t > .3f && board) want = sk.push_t > .46f ? P_PUSH1 : P_PUSH2; else want = sk.man_on ? P_MANUAL : sk.crouch > .3f || sk.land_t > .1f || sk.n.y < .8f ? P_CROUCH : P_CRUISE; }
-    else if (sk.mode == M_AIR) want = sk.grab ? P_GRAB : flipping ? (sk.air_t < .2f ? P_FLICK : P_TUCK) : sk.air_t < .16f ? P_POP : P_TUCK; else if (sk.mode == M_GRIND) want = sk.loud > 0 ? P_SURF : P_CROOK; else if (sk.mode == M_WALL) want = P_SURF; else if (sk.mode == M_SLAM) want = P_SLAM; if (sk.loud > 0 && want == P_CRUISE) want = P_SURF; (void)pushing;
-    if (!board && sk.mode != M_SLAM) want = P_SIT;
-    uint16_t c[4] = {0x451F, 0x03FF, 0x7FFF, 0x7E0A};
-    if (sk.mode == M_WALK) { walking(&now_, sk.foot, clampf(sk.spd / 5, 0, 1.5f)); if (!sk.ground) toward(&pose[P_FALL], minf(1, sk.air_t * 5)); O = sk.p; R_ = r; N_ = n; F_ = f; }
-    else if (sk.mode == M_SWING) { vec d = vnorm(vsub(sk.hold, vadd(sk.p, V(0, 1.4f, 0)))); if (d.y < .2f) d = V(0, 1, 0); static vec up; up = vnorm(vlerp(up, d, .25f)); toward(&pose[P_HANG], k); N_ = up; R_ = vnorm(cross(up, f)); F_ = cross(R_, up); O = vmad(vadd(sk.p, V(0, 1.4f, 0)), up, -1.4f); }
-    else { toward(&pose[want], sk.mode == M_SLAM ? minf(1, k * 1.5f) : k); if (sk.fakie != sk.goofy && board) { r = vmul(r, -1); f = vmul(f, -1); } if (sk.mode == M_GRIND) { f = vturn(f, n, sk.gyaw); r = cross(n, f); if (sk.gkind == 3) { } } R_ = r; N_ = n; F_ = f; if (sk.mode == M_ROLL || sk.mode == M_GRIND) { float a = sk.lean * .2f + (sk.mode == M_GRIND ? sk.bal * .5f : 0); vec h = sk.f; N_ = vturn(n, h, -a); R_ = vturn(r, h, -a); } static const float sit[N_RIDE] = {.27f, .5f, 1.05f, .5f, .95f}; O = vmad(sk.p, n, (sk.mode == M_SLAM ? .15f : sit[ride]) * S); if (!board && ride == R_CHAIR && sk.mode == M_AIR) { F_ = vturn(F_, n, sk.air_t * 9); R_ = cross(n, F_); } }
-    vec hero_r = R_, hero_f = F_; shadow(vadd(sk.p, V(0, .1f, 0)), board ? 1.1f : 1.5f); person3(&now_, c, false);
-    // what he rides
-    vec bp = sk.p, bn = n, bf = f; if (sk.mode == M_SLAM) { bp = sk.body; float a = sk.slam_t * 7; bf = V(sinf(a * .6f), cosf(a) * (sk.slam_t < 1 ? .8f : .1f), cosf(a * .6f)); bf = vnorm(bf); bn = vnorm(V(cosf(a), 1.2f, sinf(a))); }
-    if (sk.mode == M_WALK || sk.mode == M_SWING) { if (!board) return; bp = vadd(J(now_.hand[0]), vmul(N_, -.25f)); bp = vmad(bp, R_, -.12f); bn = vmul(R_, -1); bf = vnorm(vadd(vmul(F_, .5f), vmul(N_, -.85f))); }        // carried under his arm
-    else if (sk.mode != M_SLAM) { float mid = .27f * S; if (sk.man_on) { float a = (sk.man_on > 0 ? .28f : -.28f) + sk.man * .1f; bf = vadd(vmul(sk.f, cosf(a)), vmul(n, sinf(a))); bn = vnorm(vsub(n, vmul(bf, dot(n, bf)))); bp = vmad(bp, n, .12f); } if (sk.mode == M_AIR && sk.air_t < .14f && !sk.vert && board) { vec u = vnorm(vmad(sk.f, n, .7f)); bf = u; bn = vnorm(vsub(n, vmul(u, dot(n, u)))); } if (sk.mode == M_GRIND && (sk.gkind == 1 || sk.gkind == 2)) { float a = sk.gkind == 1 ? -.28f : .28f; bf = vadd(vmul(sk.f, cosf(a)), vmul(n, sinf(a))); bn = vnorm(vsub(n, vmul(bf, dot(n, bf)))); }
-        if (sk.shove_v) bf = vturn(bf, bn, sk.shove); if (sk.roll_v) { vec o = vmad(bp, n, mid + .25f); bn = vturn(bn, bf, sk.roll); bp = vmad(o, bn, -mid); } if (sk.mode == M_AIR && !flipping && sk.air_t > .14f && board) bp = vmad(bp, n, .45f * S); (void)hero_r; (void)hero_f; }
-    vec br = vnorm(cross(bn, bf)); bf = cross(br, bn); at_basis(bp, br, bn, bf, S / 8); draw_model(board ? board_ : rides_[ride]);
-    if (sk.mode == M_SWING) {                                              // the web, with a little belly while it is on its way
-        vec a = J(now_.hand[1]), b = vlerp(a, sk.hold, sk.line_t); at_world(a); pen(31, 0x7FFF, 45, 3); vec o = a; for (int i = 1; i <= 8; i++) { float u = i / 8.f; vec q = vlerp(a, b, u); q.y -= sinf(u * PI) * (1 - sk.line_t) * 3; strip(o, q, .075f); o = q; } }
+    static float last, airy; static int was_mode; float dt = clampf(t - last, 0, .1f); last = t; bool on = ride == R_BOARD, walk = sk.mode == M_WALK, web = sk.mode == M_SWING, loud = sk.loud > 0; float S = cheat[C_GIANT] ? 2 : 1; HT = 2.75f * S; flat_ = cheat[C_PAPER] ? .1f : 1;
+    vec n = sk.n, f = sk.f, r = vnorm(cross(n, f)); f = cross(r, n); Rig g; bool turned = sk.fakie != sk.goofy && !walk && !web; float go = turned ? -1 : 1; int bk = turned ? 0 : 1, fr = !bk;       // go: which way along the board he is travelling. bk: the foot at the back
+    float kb = minf(1, dt * 14), kh = minf(1, dt * 12), kf = minf(1, dt * 26); static const uint16_t c[4] = {0x451F, 0x03FF, 0x7FFF, 0x7E0A};
+    // ---- the board: height, nose up, roll, turned flat
+    float by = 0, pitch = 0, roll = 0, yaw = 0; bool flip = sk.kicks || sk.shoves; float fu = flip ? 1 - clampf(sk.flip_t / .4f, 0, 1) : 0;
+    if (sk.mode == M_AIR && on) { float a = sk.air_t; airy = a; if (!sk.vert && !sk.grab) { float p = a < .07f ? a / .07f : clampf(1 - (a - .07f) / .17f, 0, 1); pitch = p * .72f * go * (flip ? .5f : 1); if (sk.v.y < -3) pitch -= .1f * go; } by = ease(a * 4) * .05f; }
+    if (sk.man_on) pitch = (sk.man_on * .25f + sk.man * .12f) * go; if (sk.mode == M_ROLL && sk.kick > .02f) pitch += sk.kick * .22f * go;
+    if (sk.mode == M_GRIND) pitch = (sk.gkind == 1 ? -.27f : sk.gkind == 2 || sk.gkind == 4 ? (sk.gkind == 4 ? -.16f : .27f) : 0) * go;
+    if (sk.grab) { by += .17f; pitch += (sk.grab == 3 ? .42f : sk.grab == 4 ? -.42f : 0); roll = sk.grab == 1 ? -.3f : sk.grab == 2 ? .35f : sk.grab == 5 ? .3f : 0; }
+    roll += sk.roll; yaw = sk.shove; { static float p_, r_, y_; if (sk.mode != was_mode && sk.mode == M_ROLL) p_ = 0; p_ += (pitch - p_) * minf(1, dt * 32); if (!sk.kicks) { r_ += (roll - r_) * minf(1, dt * 16); roll = r_; } else r_ = 0; y_ += (by - y_) * minf(1, dt * 14); pitch = p_; by = y_; }
+    // ---- his frame
+    float turn = sk.mode == M_GRIND ? sk.gyaw : sk.mode == M_ROLL ? sk.slide * 1.35f + sk.skid : 0; vec tf = f; if (turn) { f = vturn(f, n, turn); r = cross(n, f); } if (turned && on) { r = vmul(r, -1); f = vmul(f, -1); }
+    R_ = r; N_ = n; F_ = f; O = sk.p; if (sk.mode == M_ROLL || sk.mode == M_GRIND) { float a = sk.lean * clampf(sk.spd * .035f, .04f, .26f) + (sk.mode == M_GRIND ? sk.bal * .4f : 0) - sk.slide * .28f * (sk.spd > 3); N_ = vturn(n, tf, -a); R_ = vturn(r, tf, -a); F_ = vturn(f, tf, -a); }
+    float cr = .2f, th = .42f, bob = sinf(t * 2.1f) * .006f, tw = .4f * go, hx = 0, hz = 0; vec hf, hb;                       // crouch, lean of the back, chest turn, where the hips sit, front and back hand (from the neck)
+    float sp = minf(1, sk.spd * .08f); hf = V(.1f, -.27f, .13f); hb = V(.03f, -.28f, -.12f);
+    if (sk.mode == M_ROLL) {
+        cr = .16f + sp * .12f + absf(sk.lean) * .16f * sp; hf.y += absf(sk.lean) * .1f + sp * .05f; hf.z += sp * .05f; hb.z -= sp * .06f; hb.y += absf(sk.lean) * .14f;
+        if (sk.crouch > .02f) { cr += (.86f - cr) * sk.crouch; th += .6f * sk.crouch; tw += -sk.wind * .75f * sk.crouch; hf = vlerp(hf, V(.13f, -.24f, .1f), sk.crouch); hb = vlerp(hb, V(-.1f, -.16f, -.22f), sk.crouch); hz = -.025f * go * sk.crouch; }
+        if (sk.land_t > .02f) { float q = minf(1, sk.land_t * 1.5f); cr += (.95f - cr) * q; th += .5f * q; hf = vlerp(hf, V(.1f, -.14f, .33f), q); hb = vlerp(hb, V(-.04f, -.1f, -.34f), q); }
+        if (sk.man_on) { cr = .34f; hz = -.09f * sk.man_on * go; hf = V(.08f, -.07f - sk.man * .12f, .38f); hb = V(-.05f, -.05f + sk.man * .12f, -.38f); }
+        if (absf(sk.slide) > .05f) { float q = absf(sk.slide); cr += .35f * q; tw = tw * (1 - q) + (sk.slide > 0 ? -.9f : .9f) * q * .7f; hf = vlerp(hf, V(.05f, -.06f, .37f), q); hb = vlerp(hb, V(-.06f, -.03f, -.37f), q); }
+        if (n.y < .85f) { cr += .22f; hf.z += .06f; hf.y += .1f; }
+        if (loud) { cr = maxf(cr, .5f); hf = V(.12f, -.04f, .36f); hb = V(-.08f, .03f, -.36f); }
+    } else if (sk.mode == M_AIR) {
+        float a = sk.air_t, rise = ease(a * 14), tuck = ease((a - .05f) * 8); if (sk.v.y < -3.5f && !sk.vert) tuck *= .62f; cr = .86f - .84f * rise + tuck * .72f; th = .5f + tuck * .15f; float lead = clampf(sk.spin_v * .13f, -1, 1); tw += lead * go * .9f; hf = V(.08f, -.06f + .1f * rise, .38f); hb = V(-.06f, -.05f + .12f * rise, -.38f);
+        if (absf(lead) > .2f) { float q = absf(lead); hf = vlerp(hf, V(.2f, -.1f, lead > 0 ? .06f : .2f), q); hb = vlerp(hb, V(lead > 0 ? .1f : -.16f, -.06f, -.2f), q); }
+        if (flip) { cr = .7f + .12f * sinf(fu * PI); hf.y += .04f; hb.y += .04f; } if (sk.vert) { cr = .72f; th = .8f; }
+        if (sk.grab) { cr = 1; th = 1.05f; }
+    } else if (sk.mode == M_GRIND) { cr = loud ? .55f : .38f; float b_ = sk.bal * .2f; hf = V(.08f, -.03f - b_, .38f); hb = V(-.06f, .0f + b_, -.38f); if (sk.gkind == 1) hz = .09f * go; if (sk.gkind == 2) hz = -.09f * go; if (sk.gkind == 3) tw = 0; }
+    else if (sk.mode == M_WALL) { cr = .6f; hf = V(.14f, .04f, .35f); hb = V(-.04f, .1f, -.35f); }
+    // ---- hips, back and head from those
+    bool onboard = on && !walk && !web && sk.mode != M_SLAM; vec bo = V(0, by, 0);
+    if (onboard) {
+        // the board's own axes, inside his frame
+        float cp = cosf(pitch), sp_ = sinf(pitch), cy = cosf(yaw), sy = sinf(yaw), rr = roll * go; vec bz = V(sy * cp, sp_, cy * cp), bx = V(cy, 0, -sy), bu = cross(bz, bx); if (rr) { float C = cosf(rr), Q = sinf(rr); vec x = vsub(vmul(bx, C), vmul(bu, Q)); bu = vadd(vmul(bu, C), vmul(bx, Q)); bx = x; }
+        float mid = .05f; vec ctr = V(0, by + mid, 0); if (sk.mode == M_AIR && !sk.grab && pitch * go > 0) ctr.y += pitch * go * .1f; if (sk.man_on || sk.mode == M_GRIND || sk.kick > .02f) { ctr.y += absf(sp_) * .142f; } if (flip) ctr.y += .03f + .05f * sinf(fu * PI); bo = vmad(ctr, bu, -mid);
+        // feet: on the bolts, back one on the tail to load, front one sliding up as it pops
+        float zf = .145f, zb = -.165f; if (sk.mode == M_ROLL) { zf -= sk.crouch * .09f; zb -= sk.crouch * .045f; } if (sk.mode == M_AIR) { zf = .05f + .1f * ease((airy - .04f) * 8); zb = -.21f + .05f * ease((airy - .12f) * 6); }
+        for (int i = 0; i < 2; i++) { bool front = i == fr; float z = (front ? zf : zb) * go; g.foot[i] = vadd(vmad(vmad(ctr, bz, z), bu, DECK - mid + .045f), V(-.012f, 0, 0)); g.toe[i] = (front ? .3f : .05f) * go; }
+        float ph = sk.push_t; if (ph > 0 && sk.mode == M_ROLL) {                // the kick
+            float w = ease(ph * 8) * ease((1 - ph) * 7); g.foot[bk] = V(key(PUSH, 8, ph, 1), key(PUSH, 8, ph, 2), key(PUSH, 8, ph, 3) * go); g.toe[bk] = 1.45f * go * w; g.toe[fr] = (.3f + 1.05f * w) * go; float st = clampf((ph - .3f) / .32f, 0, 1), dn = ease((ph - .12f) * 6) * ease((.78f - ph) * 7); tw += (1.3f - .4f) * w * go; cr += (.2f + .34f * dn - cr) * w; th += (.62f + .12f * st - th) * w; hx = .035f * w; hz = (.075f - .05f * st) * w * go; float sw = clampf(g.foot[bk].z * go * 3, -1, 1);
+            hf = vlerp(hf, V(.0f, -.22f, 0), w); hb = vlerp(hb, V(0, -.22f, 0), w); vec cd = chestdir(tw), ax = V(-cd.z, 0, cd.x); hf = vmad(hf, cd, (sw * .2f + .02f) * w); hb = vmad(hb, cd, (-sw * .2f + .02f) * w); hf = vmad(hf, ax, .15f * go * w); hb = vmad(hb, ax, -.15f * go * w); }
+        if (flip) { float up = sinf(clampf(fu * 1.1f, 0, 1) * PI), fl = sinf(clampf(fu * 2.4f, 0, 1) * PI); g.foot[bk] = V(.02f, by + .15f + .14f * up, -.165f * go); g.foot[fr] = V(.02f - (sk.kicks >= 0 ? .15f : -.15f) * fl, by + .16f + .15f * up + .03f * fl, (.145f + .09f * fl) * go); g.toe[fr] = (sk.kicks > 0 ? 1.0f : sk.kicks < 0 ? -.5f : .3f) * fl * go + .2f * go; kf = minf(1, dt * 34); }
+        else if (sk.mode != M_AIR || airy > .02f) kf = minf(1, dt * 40);
+        if (sk.grab) { static const float at[6][3] = {{0}, {.075f, 0, -.02f}, {-.075f, 0, .04f}, {.02f, .03f, .245f}, {.02f, .03f, -.245f}, {-.075f, 0, -.06f}}; const float *q = at[sk.grab]; vec p = vadd(vmad(vmad(ctr, bx, q[0]), bu, q[1]), vmul(bz, q[2] * go)); bool front = sk.grab == 2 || sk.grab == 3; tw = (sk.grab == 1 ? .55f : sk.grab == 5 ? -.75f : sk.grab == 2 ? -.35f : sk.grab == 3 ? .5f : -.55f) * go; hz = (sk.grab == 3 ? .07f : sk.grab == 4 ? -.07f : 0) * go; hx = sk.grab == 5 || sk.grab == 2 ? .03f : 0; cr = 1.02f; th = sk.grab == 4 ? .85f : sk.grab >= 3 ? 1.15f : 1.1f;
+            float hy = DECK + by * .45f + .045f + .455f - .27f * cr; vec hip = V(-.05f - .1f * cr + hx, hy, hz), nk = vadd(hip, V(sinf(th) * .3f, cosf(th) * .3f, 0)); vec q2 = vsub(p, nk); if (front) { hf = q2; hb = V(-.14f, .27f, -.24f); } else { hb = q2; hf = V(-.02f, .3f, .22f); } kh = minf(1, dt * 24); }
+        cr = clampf(cr, 0, 1.05f); float hy = DECK + (sk.mode == M_AIR ? sk.grab ? by * .45f : by : 0) + .045f + .455f - .27f * cr + bob; g.hip = V(-.015f - .13f * cr + hx, hy, hz); vec cd = chestdir(tw); g.neck = vadd(g.hip, vadd(vmul(cd, sinf(th) * .3f), V(0, cosf(th) * .3f, 0))); g.head = vadd(g.neck, vadd(vmul(cd, .035f + .03f * sinf(th)), V(0, .1f, .02f * go))); g.tw = tw; g.hand[fr] = vadd(g.neck, V(hf.x, hf.y, hf.z * go)); g.hand[bk] = vadd(g.neck, V(hb.x, hb.y, hb.z * go)); (void)hx;
+        // the board itself
+        vec P = J(bo); if (dt > 0 || 1) { at_basis(P, Jd(bx), Jd(bu), Jd(bz), S / 8); draw_model(board_); }
+    } else if (sk.mode == M_SLAM) {                                          // over he goes: tumbling while he has speed, then flat out
+        float q = sk.slam_t, a = (1 - 1 / (1 + q * 3.2f)) * 7.4f, e = ease((q - .75f) * 3); vec s = vnorm(cross(V(0, 1, 0), f)); float A = a * (1 - e) + PI * 2.47f * e; F_ = vturn(vnorm(V(f.x, 0, f.z)), s, A); N_ = cross(F_, s); R_ = s; O = vmad(vadd(sk.p, V(0, (.36f - .28f * e) * HT, 0)), N_, -.42f * HT); facing(&g, .42f, 0, .5f * (1 - e), 0); float w = q * 17;
+        for (int i = 0; i < 2; i++) { float z = i ? 1 : -1; g.foot[i] = V(z * (.09f + .06f * sinf(w * .7f)), .1f - .06f * e, .1f * sinf(w + i * 2) * (1 - e) + .02f); g.hand[i] = V(z * (.2f + .05f * sinf(w)), g.neck.y + .12f * sinf(w * .8f + i * 2) + .05f, .14f + .1f * cosf(w + i)); } kb = kh = kf = minf(1, dt * 20);
+        at_basis(sk.body, vnorm(V(cosf(q * 7), 0, -sinf(q * 7))), vnorm(V(sinf(q * 7) * (1 - e), .2f + e, cosf(q * 7) * (1 - e))), vnorm(cross(vnorm(V(cosf(q * 7), 0, -sinf(q * 7))), vnorm(V(sinf(q * 7) * (1 - e), .2f + e, cosf(q * 7) * (1 - e))))), S / 8); draw_model(board_);
+    } else if (walk) { walking(&g, sk.foot, sk.spd / 5); if (!sk.ground) { float a = minf(1, sk.air_t * 6); g.foot[0] = vlerp(g.foot[0], V(-.07f, .17f, .1f), a); g.foot[1] = vlerp(g.foot[1], V(.07f, .06f, -.09f), a); g.hand[0] = vlerp(g.hand[0], V(-.3f, .82f, .05f), a); g.hand[1] = vlerp(g.hand[1], V(.3f, .82f, .05f), a); } if (on) g.hand[0] = V(-.17f, .52f, .03f); if (cheat[C_ROCKET] && !sk.ground) g.hand[1].y = 1.1f; kf = minf(1, dt * 30); }
+    else if (web) { facing(&g, .36f, 0, -.05f, .02f); g.foot[0] = V(-.06f, .06f, .14f); g.foot[1] = V(.06f, -.02f, .02f); g.hand[0] = V(-.24f, .42f, .16f); g.hand[1] = V(.05f, 1.02f, .02f); vec d = vnorm(vsub(sk.hold, vadd(sk.p, V(0, 1.4f, 0)))); if (d.y < .2f) d = V(0, 1, 0); static vec up; up = vnorm(vlerp(up, d, .25f)); N_ = up; R_ = vnorm(cross(up, f)); F_ = cross(R_, up); O = vmad(vadd(sk.p, V(0, 1.4f, 0)), up, -1.4f); }
+    else {                                                                   // sitting in something
+        static const float sit[N_RIDE] = {.27f, .5f, 1.05f, .5f, .95f}; bool air = sk.mode == M_AIR; float l = sk.lean * .08f; facing(&g, .14f + (air ? .04f : 0), -.1f, sk.crouch * .5f + (sk.push_t > 0 ? sinf(sk.push_t * PI) * .45f : 0), 0); g.neck.x -= l; g.head.x -= l * 1.5f; for (int i = 0; i < 2; i++) { float z = i ? 1 : -1; g.foot[i] = V(z * .1f, .03f + (air ? .1f : 0), .25f); g.hand[i] = air ? V(z * .3f, g.neck.y + .2f, .05f) : V(z * .27f, g.neck.y - .16f - z * sk.lean * .12f, sk.push_t > 0 ? .15f * cosf(sk.push_t * 6.3f) : .06f); }
+        O = vmad(sk.p, n, sit[ride] * S); R_ = r; N_ = n; F_ = f; vec bf = f, br = r; if (ride == R_CHAIR && air) { F_ = bf = vturn(f, n, sk.air_t * 9); R_ = br = cross(n, F_); } at_basis(sk.p, br, n, bf, S / 8); draw_model(rides_[ride]);
+    }
+    // ---- a body has weight: every part follows a little behind
+    if (was_mode != sk.mode && (walk || web || sk.mode == M_SLAM || was_mode == M_WALK || was_mode == M_SWING || was_mode == M_SLAM)) rig = g; was_mode = sk.mode;
+    ease_to(&rig.hip, g.hip, minf(1, kb * 1.4f)); ease_to(&rig.neck, g.neck, kb); ease_to(&rig.head, g.head, kb); rig.tw += (g.tw - rig.tw) * minf(1, dt * 13); for (int i = 0; i < 2; i++) { ease_to(&rig.foot[i], g.foot[i], kf); ease_to(&rig.hand[i], g.hand[i], kh); rig.toe[i] += (g.toe[i] - rig.toe[i]) * minf(1, dt * 16); }
+    { vec d = vsub(rig.neck, rig.hip); float l = vlen(d); if (l > .01f) { vec q = vmad(rig.hip, d, .3f / l); rig.head = vadd(rig.head, vsub(q, rig.neck)); rig.neck = q; } }       // backs do not stretch either
+    person3(&rig, c, false);
+    if ((walk || web) && on) { vec h = vmad(J(rig.hand[0]), R_, -.06f * S); vec bn = vmul(R_, -1), bf = vnorm(vadd(vmul(F_, .75f), vmul(N_, -.5f))); vec br = vnorm(cross(bn, bf)); at_basis(vmad(h, bn, -.17f * S), br, bn, bf, S / 8); draw_model(board_); }       // the board, under his arm
+    shadow(vadd(sk.p, V(0, .1f, 0)), walk || web ? F_ : f, (on ? .42f : .9f) * S, (walk || web ? .5f : on ? .85f : 1.4f) * S);
+    if (web) {                                                              // the web, with a little belly while it is on its way
+        vec a = J(rig.hand[1]), b = vlerp(a, sk.hold, sk.line_t); at_world(a); pen(31, 0x7FFF, 45, 3); vec o = a; for (int i = 1; i <= 8; i++) { float u = i / 8.f; vec q = vlerp(a, b, u); q.y -= sinf(u * PI) * (1 - sk.line_t) * 3; strip(o, q, .075f); o = q; } }
 }
 
 // ---------------------------------------------------------------- everything else that moves
@@ -107,7 +161,7 @@ static void water(float t) {
 static void put(Model m, vec p, float yaw, float s) { float a = sinf(yaw), c = cosf(yaw); at_basis(p, V(c, 0, -a), V(0, 1, 0), V(a, 0, c), s / 8); draw_model(m); }
 void things_draw(float t) {
     float d; folk(t); water(t);
-    if (guard.state >= 0 && seen(guard.p, 3, &d) && d < 170) { Pose p; walking(&p, guard.walk, .8f); if (guard.state == 1) { p.elb[1][2] = .1f; p.hand[1][0] = .18f; p.hand[1][1] = .62f; p.hand[1][2] = .3f; } float a = sinf(guard.yaw), c = cosf(guard.yaw), was = HT, wf = flat_; HT = 2.9f * (sk.loud > 0 ? 4 : 1); flat_ = 1; O = guard.p; R_ = V(c, 0, -a); N_ = V(0, 1, 0); F_ = V(a, 0, c); static const uint16_t col[4] = {0x4842, 0x3000, 0x3C46, 0x4842}; shadow(vadd(O, V(0, .2f, 0)), 1); person3(&p, col, true);
+    if (guard.state >= 0 && seen(guard.p, 3, &d) && d < 170) { Rig p; walking(&p, guard.walk, .8f); if (guard.state == 1) p.hand[1] = V(.16f, .64f, .3f); float a = sinf(guard.yaw), c = cosf(guard.yaw), was = HT, wf = flat_; HT = 2.9f * (sk.loud > 0 ? 4 : 1); flat_ = 1; O = guard.p; R_ = V(c, 0, -a); N_ = V(0, 1, 0); F_ = V(a, 0, c); static const uint16_t col[4] = {0x4842, 0x3000, 0x3C46, 0x4842}; shadow(vadd(O, V(0, .2f, 0)), F_, .5f, .5f); person3(&p, col, true);
         if (guard.state == 1) { vec h = J(p.hand[1]), e = vmad(O, F_, 9); e.y += .09f; at_world(O); pen(27, 0x4FFF, 32, 2); quad(vmad(vadd(O, V(0, .09f, 0)), F_, 1.6f), vmad(e, R_, -2.6f), vmad(e, F_, 1.4f), vmad(e, R_, 2.6f)); (void)h; } HT = was; flat_ = wf; }
     for (int i = 0; i < N_VALVE; i++) { vec p = valve_at[i]; if (i == 2) p.x = cut_x(p.z) - 21.5f; if (!seen(p, 3, &d) || d > 170) continue; put(post_, p, 0, 1); vec c = V(p.x, p.y + 2.1f, p.z - .4f); float a = (valve_open[i] ? 6.3f : 0) + (sk.valve == i + 1 ? sk.valve_u * 6.3f : 0); at_basis(c, V(cosf(a), sinf(a), 0), V(-sinf(a), cosf(a), 0), V(0, 0, 1), .125f); draw_model(wheel_); }
     if (pill_on && sk.loud <= 0) { vec p = pill_at[pill_i]; p.y += 1.3f + sinf(t * 2.5f) * .15f; if (seen(p, 2, &d) && d < 160) { float a = t * 2; at_basis(p, V(cosf(a), 0, -sinf(a)), vnorm(V(sinf(a) * .5f, 1, cosf(a) * .5f)), vnorm(V(sinf(a), -.5f, cosf(a))), d > 60 ? .4f : .2f); draw_model(pill_); } }
