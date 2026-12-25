@@ -1,0 +1,4 @@
+build/
+*.nds
+*.sav
+compile_commands.json

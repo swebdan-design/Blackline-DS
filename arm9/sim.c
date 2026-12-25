@@ -1,0 +1,320 @@
+#include "sim.h"
+#include <string.h>
+#define DT (1.f / 60)
+Skater sk; Line lines[N_LINE]; Tag tags[N_TAG]; bool cheat[N_CHEAT]; int ride; bool opt_catch; Guard guard; Camera cam;
+const vec pill_at[N_PILL] = {{-20.5f, 1.2f, 190}, {0, -6, 118}, {90, 3.2f, 172}, {-62, 5.2f, 366}, {0, -4.3f, 356}, {0, -6, 20}};
+int pill_i; bool pill_on = true;
+int sky_edge0, sky_edges;
+const char *const ride_name[N_RIDE] = {"Board", "Shopping trolley", "Office chair", "Bathtub", "Sofa"};
+// top speed from pushing, one push, turning, pop, rolling drag
+static const struct { float top, push, turn, pop, drag; } RD[N_RIDE] = {{13, 2.9f, 2.5f, 1, .2f}, {15, 3.2f, 1.7f, .8f, .1f}, {9, 2.4f, 4.4f, .85f, .5f}, {12, 2.4f, 1.5f, .7f, .15f}, {10, 2.2f, 1.6f, 1.25f, .3f}};
+#define G_ 22.f
+#define LOUD (sk.loud > 0)
+static float grav(void) { return G_ * (cheat[C_MOON] ? .32f : 1) * (LOUD ? .82f : 1); }
+static uint32_t rng = 7; static float rnd(void) { rng = rng * 1664525u + 1013904223u; return (rng >> 16) * (1.f / 32768) - 1; }
+static bool PL, PR, HL, HR, HU, HD, HA, HB; static uint32_t dn;
+#define TAP(b) (dn & (b))
+static float pad_x(void) { return (PR ? 1 : 0) - (PL ? 1 : 0); }
+static float steer(void) { return (HR ? 1 : 0) - (HL ? 1 : 0); }                // the shoulders lean
+
+// ---------------------------------------------------------------- the line
+static void line_point(void) {
+    Line *l = &sk.now; int16_t q[3] = {(int16_t)(sk.p.x * 32), (int16_t)(sk.p.y * 32), (int16_t)(sk.p.z * 32)};
+    if (l->n) { int16_t *o = l->p[l->n - 1]; int a = q[0] - o[0], b = q[1] - o[1], c = q[2] - o[2]; if (a * a + b * b + c * c < 56 * 56) return; if (a * a + b * b + c * c > 400 * 400) { sk.in_line = false; l->n = 0; return; } }
+    if (l->n >= LINE_PTS) { for (int i = 1; i < LINE_PTS / 2; i++) memcpy(l->p[i], l->p[i * 2], 6); l->n = LINE_PTS / 2; }     // long lines keep every other point
+    memcpy(l->p[l->n++], q, 6);
+}
+static void trick(const char *s) {
+    strncpy(sk.last, s, sizeof sk.last - 1); sk.last_t = 2.2f; sk.ev |= EV_TRICK; sk.idle = 0;
+    if (!sk.in_line) { sk.in_line = true; sk.tricks = 0; memset(&sk.now, 0, sizeof sk.now); }
+    sk.tricks++; size_t n = strlen(sk.now.name), k = strlen(s); if (n + k + 2 < sizeof sk.now.name) { if (n) { sk.now.name[n++] = ' '; sk.now.name[n++] = ' '; } strcpy(sk.now.name + n, s); }
+    if (LOUD) sk.loud = minf(90, sk.loud + 1.5f);
+}
+static void line_end(bool ok) {
+    if (sk.in_line && ok && sk.tricks >= 2 && sk.now.n > 3) {
+        int w = 0; for (int i = 1; i < N_LINE; i++) if (lines[i].tricks < lines[w].tricks) w = i;     // the best four stay
+        sk.now.tricks = sk.tricks > 250 ? 250 : sk.tricks; if (sk.now.tricks >= lines[w].tricks) { lines[w] = sk.now; sk.ev |= EV_LINE; }
+        if (guard.state == 1 && vlen(vsub(guard.p, sk.p)) < 14) { guard.state = 2; guard.t = 40; sk.ev |= EV_NOD; }
+    }
+    sk.in_line = false; sk.now.n = 0; sk.tricks = 0;
+}
+static void slam(void) {
+    if (sk.mode == M_SLAM) return;
+    vec v = sk.mode == M_ROLL || sk.mode == M_GRIND ? vmul(sk.f, sk.spd) : sk.v;
+    if (LOUD || cheat[C_NOFALL] || cheat[C_SPIDER]) {                                                  // bounce, and keep going
+        sk.roll = sk.shove = sk.roll_v = sk.shove_v = 0; sk.vert = false; if (sk.mode == M_ROLL || sk.mode == M_GRIND) sk.p.y += .1f; sk.mode = M_AIR; sk.air_t = 0; sk.v = V(v.x * .8f, 7, v.z * .8f); sk.n = V(0, 1, 0); sk.ev |= EV_LAND; return;
+    }
+    line_end(false); sk.mode = M_SLAM; sk.slam_t = 0; sk.ev |= EV_SLAM; sk.v = vmul(v, .75f); if (sk.v.y > 3) sk.v.y = 3; sk.body = vadd(sk.p, V(sk.f.x, 2.2f, sk.f.z)); sk.body_v = V(rnd() * 4, 4, rnd() * 4); sk.man_on = 0;
+}
+static void place(vec p, vec f, int mode) { sk.p = p; sk.f = vnorm(V(f.x, 0, f.z)); sk.n = V(0, 1, 0); sk.v = V(0, 0, 0); sk.spd = 0; sk.mode = mode; sk.vert = false; sk.roll = sk.roll_v = sk.shove = sk.shove_v = sk.load = sk.man = 0; sk.man_on = sk.grab = sk.ask = 0; sk.air_t = 0; sk.face = atan2f(sk.f.x, sk.f.z); sk.line_t = 0; world_near(p); }
+static void go_mark(void) { line_end(false); place(sk.mark, sk.mark_f, sk.mode == M_WALK ? M_WALK : M_ROLL); vec b = vmad(sk.p, sk.f, -7); cam.p = V(b.x, b.y + 3.2f, b.z); }
+
+// ---------------------------------------------------------------- pop and flips
+static void to_air(vec v) { sk.v = v; sk.mode = M_AIR; sk.air_t = 0; sk.roll = sk.shove = sk.roll_v = sk.shove_v = 0; sk.turns = 0; sk.vert = false; sk.man_on = 0; sk.spin = 0; }
+static void flip(int k) {                                                // 1 kick, 2 heel, 3 shove
+    float s = LOUD ? 1.25f : 1; const char *n = 0;
+    if (k == 3) { if (sk.shove_v) return; sk.shove_v = 2 * PI / .8f * s; sk.shove = 0; n = sk.roll_v ? sk.roll_v > 0 ? "Varial flip" : "Varial heel" : "Shove-it"; }
+    else { if (sk.roll_v) return; sk.roll_v = (k == 1 ? 1 : -1) * 2 * PI / .43f * s; sk.roll = 0; n = sk.shove_v ? k == 1 ? "Varial flip" : "Varial heel" : k == 1 ? "Kickflip" : "Heelflip"; }
+    trick(n);
+}
+static void pop(float power, int k, bool nollie) {
+    float up = (4.9f + 3.5f * power) * RD[ride].pop * (cheat[C_SPIDER] ? 2.1f : 1) * (LOUD ? 1.25f : 1) * (cheat[C_MOON] ? .85f : 1); vec v = sk.mode == M_GRIND || sk.mode == M_ROLL ? vmul(sk.f, sk.spd) : sk.v, n = sk.n;
+    if (n.y < .5f) { up *= .45f; } else n = vnorm(vadd(n, V(0, 1, 0)));
+    if (sk.mode == M_GRIND) { vec s = cross(V(0, 1, 0), sk.f); v = vmad(v, s, steer() * 3.2f); n = V(0, 1, 0); }
+    sk.p = vmad(sk.p, n, .08f); to_air(vmad(v, n, up)); sk.ev |= EV_POP; sk.load = 0;
+    if (k) flip(k); else if (nollie) trick("Nollie");
+}
+
+// ---------------------------------------------------------------- rolling
+static void leave_lip(void) {                                          // off the top of a curved wall
+    vec w = vnorm(V(sk.n.x, 0, sk.n.z)); vec v = vmul(sk.f, sk.spd);
+    if (HU && !HB) { to_air(V(-w.x * 4.5f + v.x * .8f, 3.4f, -w.z * 4.5f + v.z * .8f)); sk.p = vmad(sk.p, w, -.2f); sk.p.y += .15f; sk.n = V(0, 1, 0); sk.f = vnorm(V(v.x - w.x * 6, 0, v.z - w.z * 6)); return; }
+    float lip = sk.p.y, out = dot(v, w); v = vadd(vmad(v, w, -out), vmul(w, .55f)); float held = sk.load; if (HB && held > .08f) v.y += 2.6f * minf(1, held * 3);
+    to_air(v); sk.vert = true; sk.wall = w; sk.lip = lip; sk.up0 = maxf(v.y, .5f); sk.n = w; sk.load = 0; sk.ev |= EV_POP;
+}
+static void roll(void) {
+    float s = steer(); if (!HB) s = clampf(s + pad_x(), -1, 1);
+    bool ice = cheat[C_ICE];
+    // load, then roll the front foot off
+    if (HB) sk.load += DT; else if (sk.load > 0) { float l = sk.load; sk.load = 0; if (l < .6f || HA) { pop(clampf(l / .28f, .35f, 1), 0, false); return; } }
+    if (HB && sk.load > .05f) { float pw = clampf(sk.load / .28f, .35f, 1); int k = TAP(B_UP) ? 4 : TAP(B_LEFT) ? 1 : TAP(B_RIGHT) ? 2 : TAP(B_Y) ? 3 : 0; if (k) { pop(pw, k & 3, false); return; } }
+    if (TAP(B_X) && sk.load == 0) { pop(.8f, 0, true); return; }
+    // push
+    sk.push_t = maxf(0, sk.push_t - DT); const float top = RD[ride].top * (LOUD ? 1.5f : 1);
+    if (HA && cheat[C_ROCKET]) { sk.spd += 16 * DT; if (sk.spd > 34) sk.spd = 34; }
+    else if (HA && sk.push_t <= 0 && sk.n.y > .75f && !sk.man_on) { sk.push_t = .62f; sk.ev |= EV_PUSH; if (sk.spd < top) sk.spd = minf(top, sk.spd + RD[ride].push * (LOUD ? 1.6f : 1)); }
+    if (HL && HR) { sk.spd -= 13 * DT; if (sk.spd < 0) sk.spd = 0; s = 0; }
+    // manual: hold down (or up, for the nose), then keep it level
+    if (sk.n.y > .97f && sk.spd > 2 && !HB && ride == R_BOARD) {
+        if (!sk.man_on) { sk.still = (HD || HU) ? sk.still + DT : 0; if (sk.still > .14f) { sk.man_on = HD ? 1 : -1; sk.man = .1f; sk.man_v = 0; sk.still = 0; trick(HD ? "Manual" : "Nose manual"); } }
+    } else if (sk.man_on && sk.n.y < .9f) sk.man_on = 0;
+    if (sk.man_on) { float in = (HD ? 1 : 0) - (HU ? 1 : 0); sk.man_v += (sk.man * 5 + in * 4.2f + rnd() * 1.5f) * DT; sk.man_v *= .985f; sk.man += sk.man_v * DT; sk.idle = 0; if (absf(sk.man) > 1) { bool over = sk.man > 0; sk.man_on = 0; if (over && sk.spd > 5) { slam(); return; } } if (sk.spd < 1) sk.man_on = 0; }
+    // slope, drag, carving
+    float g = grav(); sk.spd -= g * sk.f.y * DT; vec side = cross(sk.n, sk.f);
+    if (sk.n.y < .93f) { float down = -side.y; vec f = vturn(sk.f, sk.n, down * g * DT / maxf(sk.spd, 2.2f) * .55f); sk.f = f; if (HB && absf(sk.f.y) > .1f && sk.f.y < 0) sk.spd += 4 * DT; if (!HB && sk.crouch > .02f && sk.f.y > .1f) sk.spd += 9 * DT; }
+    sk.spd -= (RD[ride].drag + sk.spd * .018f) * DT * (sk.n.y > .5f ? 1 : .4f) * (ice ? .1f : 1);
+    if (sk.spd < 0) { sk.f = vmul(sk.f, -1); sk.spd = -sk.spd; sk.fakie ^= 1; }
+    sk.lean += (s - sk.lean) * minf(1, DT * (ice ? 2 : 9)); float w = sk.lean * RD[ride].turn * (sk.spd < 1 ? .8f : 1 - minf(.45f, sk.spd * .025f)); sk.f = vnorm(vturn(sk.f, sk.n, w * DT));
+    sk.crouch += ((HB ? 1 : 0) - sk.crouch) * minf(1, DT * 12);
+    // move, then see what is under the wheels
+    vec o = sk.p; sk.p = vmad(sk.p, sk.f, sk.spd * DT); Hit h = world_hit(sk.p); float turn = dot(h.n, sk.n);
+    if (sk.n.y < .3f && sk.f.y > .2f && h.n.y - sk.n.y > .3f) { leave_lip(); return; }
+    if (turn < .5f && h.d < .06f) {
+        float into = -dot(vmul(sk.f, sk.spd), h.n);
+        if (sk.n.y > .8f && h.n.y < .5f && into > 0) {                                // ran into something upright
+            if (LOUD && sk.spd > 4) { vec along = vsub(sk.f, vmul(h.n, dot(sk.f, h.n))); sk.wall = h.n; sk.mode = M_WALL; sk.air_t = 0; sk.n = h.n; along.y += .9f; sk.f = vnorm(along); sk.v = vmul(sk.f, maxf(sk.spd, 9)); trick("Wall ride"); sk.tag_n = sk.tag_seq = 0; sk.tag_t = 0; sk.p = vmad(o, h.n, .05f); return; }
+            sk.p = o; vec t = vsub(sk.f, vmul(h.n, dot(sk.f, h.n))); float keep = vlen(t); if (into > 6.5f) { slam(); return; } if (keep > .25f) sk.f = vnorm(t); else sk.f = vnorm(vadd(vmul(h.n, .3f), t)); sk.spd *= keep * .7f; h = world_hit(sk.p); if (h.n.y < .5f) sk.p = vmad(sk.p, h.n, .06f); return;
+        }
+    }
+    float slack = .07f + (sk.spd < 5 && h.n.y > .3f ? .3f : 0);
+    if (h.d > slack || (h.d > .01f && turn < .2f)) { vec v = vmul(sk.f, sk.spd);
+        // rolling over a lip from the street: drop in instead of falling
+        if (sk.n.y > .9f && sk.p.y > -1 && h.kind == K_CURVE && h.n.y < .99f) { vec w = vnorm(V(h.n.x, 0, h.n.z)); float a = dot(v, w); if (a > .3f && a < 9) { vec q = vmad(sk.p, w, .1f); q.y -= .35f; Hit k = world_hit(q); if (k.kind == K_CURVE && k.d < 1) { sk.p = vmad(q, k.n, -k.d); sk.n = k.n; vec t = vadd(V(0, -a, 0), vmad(v, w, -a)); sk.f = vnorm(vsub(t, vmul(k.n, dot(t, k.n)))); sk.spd = maxf(vlen(v), 2.5f); return; } } }
+        to_air(v); return; }
+    sk.p = vmad(sk.p, h.n, -h.d); sk.n = vnorm(vlerp(sk.n, h.n, turn < .95f ? .6f : 1)); sk.f = vnorm(vsub(sk.f, vmul(sk.n, dot(sk.f, sk.n))));
+    if (sk.n.y < -.15f && sk.spd * sk.spd < grav() * -sk.n.y * 9) { to_air(vmul(sk.f, sk.spd)); return; }    // too slow to stay on the ceiling
+    if (sk.in_line) { sk.idle += DT; if (sk.idle > 1.5f && !sk.man_on && sk.n.y > .9f) line_end(true); }
+}
+
+// ---------------------------------------------------------------- in the air
+static int grind_try(void) {
+    float t; vec c; if (sk.air_t < .12f || sk.v.y > 2.5f || sk.again > 0) return 0; if (sk.vert && !(HU || HD)) return 0;
+    float reach = LOUD ? 2.6f : ride == R_BOARD ? .62f : .75f; int e = edge_find(sk.p, reach, &t, &c); if (e < 0) return 0;
+    if (!LOUD && (sk.p.y < c.y - .35f || (edges[e].kind == E_COPING && !(HU || HD) && c.y < 1))) return 0;
+    if (absf(sk.roll) > .4f && absf(absf(sk.roll) - 2 * PI) > 1.2f && sk.roll_v) return 0;
+    vec d = vnorm(vsub(edges[e].b, edges[e].a)); float a = dot(sk.v, d), s = vlen(V(sk.v.x, 0, sk.v.z)); if (absf(a) < 1.5f && !LOUD) return 0; if (absf(a) < .35f * s && !LOUD) return 0;
+    sk.edge = e; sk.et = t; sk.gdir = a < 0 ? -1 : 1; float across = dot(cross(V(0, 1, 0), d), sk.f) * sk.gdir, fwd = dot(d, sk.f) * sk.gdir; sk.gyaw = atan2f(-across, fwd); sk.spd = maxf(absf(a), minf(s, 14) * .9f); if (LOUD) sk.spd = maxf(sk.spd, 11);
+    float q = absf(sk.gyaw); bool board = q > .75f && q < 2.4f; sk.gkind = board ? 3 : HU ? 1 : HD ? 2 : q > .22f && q < .75f ? 4 : 0; if (!board) sk.gyaw = sk.gkind == 4 ? (sk.gyaw > 0 ? .38f : -.38f) : 0; else sk.gyaw = sk.gyaw > 0 ? PI / 2 : -PI / 2; sk.fakie = q > 2.4f ? !sk.fakie : sk.fakie;
+    if (sk.roll_v || sk.shove_v) sk.ev |= EV_CATCH; sk.mode = M_GRIND; sk.roll = sk.roll_v = sk.shove = sk.shove_v = 0; sk.bal = rnd() * .15f; sk.bal_v = 0; sk.p = c; sk.grab = 0; sk.vert = false; sk.ev |= EV_GRIND; trick(grind_name()); sk.load = 0; return 1;
+}
+const char *grind_name(void) { static const char *const n[] = {"50-50", "Nosegrind", "5-0", "Boardslide", "Crooked"}; return n[sk.gkind]; }
+const char *grab_name(void) { static const char *const n[] = {"", "Indy", "Melon", "Nosegrab", "Tailgrab"}; return n[sk.grab]; }
+static void swing_try(void); static bool on_foot_swing;
+static void air(void) {
+    float g = grav(); sk.air_t += DT; sk.again = maxf(0, sk.again - DT); sk.v.y -= g * DT; if (cheat[C_ROCKET] && HA) { sk.v.y += (g + 9) * DT; sk.v = vmad(sk.v, sk.f, 12 * DT); }
+    float s = steer(); bool grab = HL && HR && ride == R_BOARD;
+    if (cheat[C_SPIDER] && HR && !HL && sk.air_t > .12f && sk.again <= 0) { on_foot_swing = false; swing_try(); if (sk.mode == M_SWING) return; s = 0; }
+    if (grab) { s = 0; if (!sk.grab && sk.air_t > .1f) { sk.grab = HU ? 3 : HD ? 4 : (PL ? 2 : 1); trick(grab_name()); } sk.grab_t += DT; } else { sk.grab = 0; sk.grab_t = 0; }
+    float rate = s * (LOUD || cheat[C_SPIDER] ? 7.5f : 5.2f); sk.lean += (s - sk.lean) * .2f; sk.spin += rate * DT;
+    // flips: any direction while there is still air
+    if (!grab && sk.air_t < 5) { if (TAP(B_LEFT)) flip(1); else if (TAP(B_RIGHT)) flip(2); if (TAP(B_Y)) flip(3); }
+    bool hand = TAP(B_DOWN) || TAP(B_B);
+    if (sk.roll_v) { float o = absf(sk.roll); sk.roll += sk.roll_v * DT; float a = absf(sk.roll); if (!opt_catch || LOUD) { if (o < 2 * PI && a >= 2 * PI) { sk.roll = sk.roll_v = 0; sk.ev |= EV_CATCH; } } else if (hand && absf(wrapf(sk.roll)) < .85f && a > 3) { sk.roll = sk.roll_v = 0; sk.ev |= EV_CATCH; } }
+    if (sk.shove_v) { sk.shove += sk.shove_v * DT; if (sk.shove >= PI) { sk.shove = sk.shove_v = 0; sk.ev |= EV_CATCH; } }
+    if (sk.vert) {                                                       // turn over the top and look back down the wall
+        vec up = V(0, 1, 0), side = cross(sk.wall, up); float along = dot(sk.v, side), k = clampf((sk.up0 - sk.v.y) / (2 * sk.up0), 0, 1), dir = along < 0 ? -1 : 1, a = ease(k) * PI * dir;
+        a += sk.spin; sk.f = vadd(vmul(up, cosf(a)), vmul(side, sinf(a))); sk.n = sk.wall;
+    } else sk.f = vnorm(vturn(sk.f, sk.n, rate * DT));
+    if (cheat[C_SPIDER] && !sk.vert && sk.v.y < -4 && sk.p.y > -5 && sk.p.z > PIPE_END + 3) {        // acid drop: lean into the nearest curved wall
+        float X = sk.p.x - cut_x(sk.p.z), w = X < 0 ? -15.4f : 15.4f; if (absf(X) < 19) { sk.v.x += ((w - X) * 4 - sk.v.x) * minf(1, 5 * DT); } }
+    vec o = sk.p; sk.p = vmad(sk.p, sk.v, DT); if (grind_try()) return;
+    Hit h = world_hit(sk.p); if (sk.vert && sk.p.y > sk.lip - .05f && h.shape != -2 && dot(h.n, sk.wall) > -.2f && h.d > -.4f) return;
+    if (!sk.vert) { vec to = V(0, 1, 0); if (h.d < 2.6f && dot(sk.v, h.n) < 0 && h.kind == K_CURVE) to = h.n; float k = h.d < 2.6f ? .16f : .05f; sk.n = vnorm(vlerp(sk.n, to, k)); sk.f = vnorm(vsub(sk.f, vmul(sk.n, dot(sk.f, sk.n)))); }
+    if (h.d > .03f || dot(sk.v, h.n) > 0) return;
+    float hitv = -dot(sk.v, h.n);
+    if (h.n.y < .35f && h.kind != K_CURVE) {                              // a wall
+        sk.p = vmad(o, h.n, .05f); if (h.d < 0) sk.p = vmad(sk.p, h.n, -h.d); if (LOUD || (cheat[C_SPIDER] && !HR)) { if (LOUD) { vec al = vsub(sk.v, vmul(h.n, dot(sk.v, h.n))); al.y = maxf(al.y * .3f, 4); sk.wall = h.n; sk.n = h.n; sk.mode = M_WALL; sk.air_t = 0; sk.f = vnorm(al); sk.v = vmul(sk.f, maxf(vlen(al), 10)); trick("Wall ride"); sk.tag_n = sk.tag_seq = 0; sk.tag_t = 0; return; } }
+        sk.v = vmad(sk.v, h.n, hitv * 1.3f); if (hitv > 9.5f) slam(); return;
+    }
+    // landing
+    sk.p = vmad(sk.p, h.n, -h.d); vec t = vmad(sk.v, h.n, hitv); float sp = vlen(t); vec f = vnorm(vsub(sk.f, vmul(h.n, dot(sk.f, h.n)))), td = sp > .6f ? vmul(t, 1 / sp) : f; float c = dot(f, td), left = maxf(absf(wrapf(sk.roll)), sk.shove_v ? minf(sk.shove, PI - sk.shove) : 0);
+    bool safe = LOUD || cheat[C_SPIDER] || cheat[C_NOFALL]; sk.n = h.n; bool sideways = absf(c) < .62f && sp > 3.2f && ride == R_BOARD;
+    if (!safe && (left > 1.0f || sk.grab_t > .1f || hitv > 16.5f || sideways)) { slam(); return; }
+    if (cheat[C_SPIDER] && hitv > 6 && h.kind == K_CURVE) { sp = minf(30, vsqrt(sp * sp + hitv * hitv)); trick("Acid drop"); }
+    int half = (int)((absf(sk.spin) + .5f) / PI); if (half) { static const char *const S_[] = {"180", "360", "540", "720", "900"}; trick(S_[half > 5 ? 4 : half - 1]); }
+    if (c < 0) sk.fakie ^= 1; sk.f = td; sk.spd = sp * (left > .45f ? .7f : 1); if (sk.spd < .3f) sk.f = c < 0 ? vmul(f, -1) : f;
+    sk.mode = M_ROLL; sk.land_t = clampf(hitv / 12, .15f, 1); sk.roll = sk.roll_v = sk.shove = sk.shove_v = 0; sk.grab = 0; sk.vert = false; sk.idle = 0; sk.load = HB ? .01f : 0; sk.still = 0; sk.ev |= EV_LAND;
+}
+
+// ---------------------------------------------------------------- grinding
+static void grind(void) {
+    Edge *e = &edges[sk.edge]; vec d = vsub(e->b, e->a); float L = vlen(d); d = vmul(d, 1 / L); sk.air_t += DT; sk.idle = 0;
+    float rough = LOUD ? -4 : (e->kind == E_LEDGE ? 3.4f : 1.3f) * (1 - e->wear * (.75f / 255)); sk.spd -= (rough + (LOUD ? 0 : grav() * d.y * sk.gdir)) * DT; if (LOUD) sk.spd = minf(sk.spd, 24);
+    if (e->kind == E_LEDGE && e->wear < 255 && ((int)(sk.air_t * 60) % 6) == 0) e->wear++;                             // ledges get faster the more they are used
+    if (LOUD) sk.loud = minf(90, sk.loud + 2.2f * DT);
+    float in = clampf(steer() + (HB ? 0 : pad_x()), -1, 1); sk.bal_v += (sk.bal * 4.2f + in * 5 + rnd() * 1.7f) * DT; sk.bal_v *= .985f; sk.bal += sk.bal_v * DT; if (LOUD || cheat[C_NOFALL]) sk.bal *= .9f;
+    if (absf(sk.bal) > 1) { vec s = cross(V(0, 1, 0), sk.f); float k = sk.bal > 0 ? 1 : -1; vec v = vadd(vmul(sk.f, sk.spd), vmul(s, k * 2.5f)); v.y = 1; sk.p = vmad(sk.p, s, k * .3f); to_air(v); sk.again = .5f; if (sk.spd > 7) slam(); return; }
+    sk.et += sk.spd * DT / L * sk.gdir; sk.f = vmul(d, sk.gdir); sk.n = V(0, 1, 0);
+    if (HB) sk.load += DT; else if (sk.load > 0) { float l = sk.load; pop(clampf(l / .28f, .4f, 1), 0, false); sk.again = .28f; return; }
+    if (HB && sk.load > .04f) { int k = TAP(B_UP) ? 4 : TAP(B_LEFT) ? 1 : TAP(B_RIGHT) ? 2 : TAP(B_Y) ? 3 : 0; if (k) { pop(clampf(sk.load / .28f, .4f, 1), k & 3, false); sk.again = .28f; return; } }
+    if (sk.et < 0 || sk.et > 1) {                                         // the end: carry on to the next piece if there is one
+        vec end = sk.et < 0 ? e->a : e->b, look = vmad(end, sk.f, .35f), c; float t; e->on = 0; int k = edge_find(look, .5f, &t, &c); e->on = 1;
+        if (k >= 0) { vec q = vnorm(vsub(edges[k].b, edges[k].a)); float a = dot(q, sk.f); if (absf(a) > .6f) { sk.edge = k; sk.et = t; sk.gdir = a < 0 ? -1 : 1; sk.p = c; return; } }
+        vec v = vmul(sk.f, sk.spd); v.y += 1.2f; sk.p = vadd(end, vmul(sk.f, .1f)); sk.p.y += .03f; to_air(v); sk.again = .2f; return;
+    }
+    sk.p = vmad(e->a, d, sk.et * L); if (sk.spd < .6f) { vec s = cross(V(0, 1, 0), sk.f); sk.p = vmad(sk.p, s, sk.bal > 0 ? .4f : -.4f); to_air(V(0, .5f, 0)); sk.again = .5f; }
+}
+
+// ---------------------------------------------------------------- riding a wall, when Loud
+static void wall(void) {
+    sk.air_t += DT; sk.idle = 0; sk.loud = minf(90, sk.loud + 1.5f * DT); sk.v.y -= 5.5f * DT; if (HU) sk.v.y += 4.5f * DT; vec o = sk.p; sk.p = vmad(sk.p, sk.v, DT); Hit h = world_hit(sk.p); sk.f = vnorm(sk.v); sk.n = vnorm(vlerp(sk.n, h.n.y < .5f ? h.n : sk.n, .3f));
+    static const uint16_t key[4] = {B_UP, B_RIGHT, B_DOWN, B_LEFT}; sk.tag_t += DT; if (!sk.tag_n) { sk.tag_n = 4; sk.tag_seq = (int)((rnd() + 1) * 127) & 255; }        // four presses, two bits each
+    if (sk.tag_n > 0 && TAP(key[sk.tag_seq & 3])) { sk.tag_seq >>= 2; if (--sk.tag_n == 0) { static int next; Tag *t = &tags[next++ % N_TAG]; *t = (Tag){sk.p, sk.wall, 1, (uint8_t)(next & 1)}; sk.tag_n = -1; sk.loud = minf(90, sk.loud + 10); sk.ev |= EV_TAG; trick("Tag"); } }
+    if (TAP(B_B)) { vec v = sk.v; to_air(V(v.x + sk.wall.x * 9, 9.5f, v.z + sk.wall.z * 9)); sk.p = vmad(sk.p, sk.wall, .3f); sk.n = V(0, 1, 0); sk.f = vnorm(V(sk.v.x, 0, sk.v.z)); sk.ev |= EV_POP; return; }
+    if (h.n.y > .6f && h.d < .2f) { sk.mode = M_ROLL; sk.n = h.n; sk.p = vmad(sk.p, h.n, -h.d); sk.f = vnorm(V(sk.v.x, 0, sk.v.z)); sk.spd = vlen(sk.v); sk.p = vmad(sk.p, sk.wall, .3f); return; }
+    if (h.d > .5f || sk.air_t > 3.5f) { vec v = sk.v; to_air(V(v.x + sk.wall.x * 2, v.y + 3, v.z + sk.wall.z * 2)); sk.n = V(0, 1, 0); sk.f = vnorm(V(v.x, 0, v.z)); return; }
+    if (h.n.y < .5f) sk.p = vmad(sk.p, h.n, .02f - h.d); else sk.p = o;
+}
+
+// ---------------------------------------------------------------- the web. Same rules as Nightjar: hold R, it needs a real wall, let go on the way up
+#define HAND 2.6f
+static void swing_try(void) {
+    float s = vlen(V(sk.v.x, 0, sk.v.z)); vec f = s > 4 ? vnorm(V(sk.v.x, 0, sk.v.z)) : V(sinf(cam.yaw), 0, cosf(cam.yaw)), r = V(f.z, 0, -f.x); float turn = pad_x(), best = 1e9f; vec at = {0};
+    for (int i = 0; i < n_tower; i++) { const Tower *t = &towers[i]; if (t->h < sk.p.y + 8 || absf(t->x - sk.p.x) > 80 || absf(t->z - sk.p.z) > 80) continue;
+        for (int q = 0; q < 2; q++) { float want = minf(t->h - .5f, sk.p.y + 30), R = 18 + q * 14; vec c = vmad(sk.p, f, R); float X = clampf(c.x, t->x - t->hx, t->x + t->hx), Z = clampf(c.z, t->z - t->hz, t->z + t->hz); if (X == c.x && Z == c.z) X = t->x < sk.p.x ? t->x + t->hx : t->x - t->hx;
+            vec d = V(X - sk.p.x, 0, Z - sk.p.z); float D = vlen(d), fw = dot(d, f), sd = dot(d, r); if (D > 62 || fw < 5) continue; int sg = sd > 0 ? 1 : -1; float score = absf(fw - 26) + absf(sd) * .35f + absf(want - sk.p.y - 30) * .7f + (sg == sk.side ? 7 : 0) - sg * turn * 16; if (score < best) { best = score; at = V(X, want, Z); } } }
+    if (best > 1e8f) {                                                    // over the canal the big bridges will do
+        static const float bz[4] = {118, 292, 446, 572}; for (int i = 0; i < 4; i++) { float dz = (bz[i] - sk.p.z) * f.z; if (dz > 6 && dz < 46 && absf(sk.p.x) < 60) { best = 1; at = V(sk.p.x, i == 3 ? 27 : sk.p.y + 16, bz[i]); } } if (best > 1e8f) { sk.again = .25f; return; } }
+    float side = dot(vsub(at, sk.p), r); sk.side = side > 0 ? 1 : -1; sk.hold = at; sk.wall = vmad(at, r, -side * .86f); vec d = vsub(sk.wall, V(sk.p.x, sk.p.y + HAND, sk.p.z)); sk.rope = vlen(d); sk.want = clampf(at.y - HAND - 5, 7, minf(sk.rope, 42));
+    if (s < 14) { sk.v.x = f.x * 14; sk.v.z = f.z * 14; } sk.mode = M_SWING; sk.line_t = sk.hung = 0; sk.f = f; sk.n = V(0, 1, 0); sk.roll = sk.roll_v = sk.shove = sk.shove_v = 0; sk.vert = false; sk.ev |= EV_WEB; trick("Swing");
+}
+static void swing_go(void) { float s = vlen(V(sk.v.x, 0, sk.v.z)); bool foot = on_foot_swing; vec v = sk.v; sk.f = s > 1 ? vnorm(V(v.x, 0, v.z)) : sk.f; if (v.y > -6) { float k = s > 1 ? minf(1.12f, 60 / s) : 1; v = V(v.x * k, minf(maxf(v.y, 0) * 1.05f + 9, 32), v.z * k); } if (foot) { sk.mode = M_WALK; sk.ground = false; sk.v = v; sk.face = atan2f(sk.f.x, sk.f.z); } else to_air(v); sk.again = .22f; sk.ev |= EV_LETGO; }
+static void swing(void) {
+    if (sk.line_t < 1) { sk.line_t = minf(1, sk.line_t + DT * 6.5f); sk.v.y -= 32 * DT; sk.p = vmad(sk.p, sk.v, DT); if (sk.line_t >= 1) { vec d = vsub(V(sk.p.x, sk.p.y + HAND, sk.p.z), sk.wall); sk.rope = vlen(d) * 1.01f; if (sk.want > sk.rope) sk.want = sk.rope; } }
+    else {
+        float v = vlen(sk.v), in = pad_x(); vec r = V(sk.f.z, 0, -sk.f.x); sk.v.y -= 40 * DT; if (v < (HU ? 58 : 44)) { float a = v < 26 && !HD ? 34 : HU ? 17 : HD ? -14 : 6; sk.v = vmad(sk.v, sk.f, a * DT); } sk.v = vmad(sk.v, r, in * 26 * DT);
+        sk.rope += (sk.want - sk.rope) * minf(1, DT * 3.4f); sk.p = vmad(sk.p, sk.v, DT); vec d = vsub(V(sk.p.x, sk.p.y + HAND, sk.p.z), sk.wall); float D = vlen(d);
+        if (D > sk.rope) { vec u = vmul(d, 1 / D); sk.p = vmad(sk.p, u, sk.rope - D); float o = dot(sk.v, u); if (o > 0) { float was = vlen(sk.v); sk.v = vmad(sk.v, u, -o); float now = vlen(sk.v); if (now > 1) sk.v = vmul(sk.v, minf(1.25f, 1 + (was / now - 1) * .8f)); } }
+        sk.hung += DT; float s = vlen(V(sk.v.x, 0, sk.v.z)), ahead = dot(vsub(sk.p, sk.wall), sk.f); if (s > 5) { vec q = V(sk.v.x / s, 0, sk.v.z / s); if (dot(q, sk.f) > 0) sk.f = vnorm(vlerp(sk.f, q, minf(1, DT * 7))); }
+        if ((ahead > 0 && (sk.v.y > 0 ? sk.p.y + HAND > sk.hold.y - sk.rope * .6f || s < 9 : s < 9)) || sk.hung > 2.6f) { swing_go(); return; }
+    }
+    if (!HR) { swing_go(); return; }
+    Hit h = world_hit(sk.p); if (h.d < .5f) { sk.p = vmad(sk.p, h.n, .5f - h.d); float o = dot(sk.v, h.n); if (o < 0) sk.v = vmad(sk.v, h.n, -o); if (h.n.y > .6f && sk.v.y < 1 && sk.hung > .3f && vlen(sk.v) < 14) swing_go(); }
+}
+
+// ---------------------------------------------------------------- falling over, and on foot
+static void slammed(void) {
+    sk.slam_t += DT; sk.v.y -= grav() * DT; sk.p = vmad(sk.p, sk.v, DT); Hit h = world_hit(sk.p); if (h.d < .02f) { sk.p = vmad(sk.p, h.n, -h.d); float o = dot(sk.v, h.n); if (o < 0) sk.v = vmad(sk.v, h.n, -o * 1.25f); sk.v = vmul(sk.v, 1 - 2.6f * DT); sk.n = vnorm(vlerp(sk.n, h.n.y > .3f ? h.n : V(0, 1, 0), .15f)); }
+    sk.body_v.y -= grav() * DT; sk.body = vmad(sk.body, sk.body_v, DT); Hit b = world_hit(sk.body); if (b.d < .15f) { sk.body = vmad(sk.body, b.n, .15f - b.d); float o = dot(sk.body_v, b.n); if (o < 0) sk.body_v = vmad(vmul(sk.body_v, .7f), b.n, -o * 1.1f); }
+    if (sk.slam_t > 1.1f && (dn || sk.slam_t > 2.2f)) { vec f = V(sk.v.x, 0, sk.v.z); if (dot(f, f) < .5f) f = V(sk.f.x, 0, sk.f.z); if (dot(f, f) < .01f) f = V(0, 0, 1); h = world_hit(sk.p); float X = sk.p.x - cut_x(sk.p.z); if (h.n.y < .7f) sk.p = V(cut_x(sk.p.z) + clampf(X, -9, 9), maxf(sk.p.y, -5.9f), sk.p.z); place(vmad(sk.p, V(0, 1, 0), .02f), f, M_AIR); }
+}
+static void step_off(void) { line_end(true); sk.mode = M_WALK; sk.v = vmul(sk.f, minf(sk.spd, 7)); sk.v.y = 0; sk.ground = true; sk.face = atan2f(sk.f.x, sk.f.z); sk.n = V(0, 1, 0); sk.man_on = 0; sk.load = 0; sk.climb = 0; sk.p.y += .05f; sk.ev |= EV_STEP; }
+static void step_on(void) { float s = vlen(V(sk.v.x, 0, sk.v.z)); sk.f = V(sinf(sk.face), 0, cosf(sk.face)); sk.n = V(0, 1, 0); if (sk.ground) { sk.spd = s; sk.mode = M_ROLL; sk.push_t = .3f; } else to_air(sk.v); sk.load = 0; sk.still = 0; sk.lean = 0; sk.ev |= EV_LAND; }
+static void walk(void) {
+    float g = grav() * 1.15f, ix = pad_x(), iz = (HU ? 1 : 0) - (HD ? 1 : 0); bool on_climb = false;
+    float a = atan2f(ix, iz) + cam.yaw, run = HA ? 9.5f : 4.6f; if (cheat[C_SPIDER]) run *= 1.6f; vec want = ix || iz ? V(sinf(a) * run, 0, cosf(a) * run) : V(0, 0, 0); float k = minf(1, DT * (sk.ground ? 12 : 3));
+    if (ix || iz || sk.ground) { sk.v.x += (want.x - sk.v.x) * k; sk.v.z += (want.z - sk.v.z) * k; } if (ix || iz) sk.face += wrapf(a - sk.face) * minf(1, DT * 12);
+    sk.again = maxf(0, sk.again - DT); if (cheat[C_SPIDER] && HR && sk.again <= 0) { if (sk.ground) { sk.v.y = 15; sk.ground = false; sk.again = .18f; sk.ev |= EV_POP; } else { on_foot_swing = true; swing_try(); if (sk.mode == M_SWING) return; } }
+    if (TAP(B_B) && sk.ground) { sk.v.y = cheat[C_SPIDER] ? 21 : 8.6f; sk.ground = false; sk.ev |= EV_POP; sk.air_t = 0; }
+    sk.v.y -= g * DT; if (sk.v.y < -45) sk.v.y = -45; sk.p = vmad(sk.p, sk.v, DT); sk.air_t += DT;
+    // body: two balls, at the knee and at the chest
+    for (int i = 0; i < 2; i++) { vec c = V(sk.p.x, sk.p.y + (i ? 1.75f : .5f), sk.p.z); Hit h = world_hit(c); float r = .46f; if (h.d >= r) continue; float push = r - h.d;
+        if (h.n.y > .64f) { if (!i) { sk.p.y += push / h.n.y; if (sk.v.y < 0) { if (!sk.ground && sk.v.y < -7) sk.ev |= EV_LAND; sk.v.y = 0; } sk.ground = true; sk.air_t = 0; } continue; }
+        bool in = want.x * h.n.x + want.z * h.n.z < -.5f;
+        if (in && !i) { vec up = V(sk.p.x - h.n.x * .7f, sk.p.y + 1.55f, sk.p.z - h.n.z * .7f); Hit u = world_hit(up); if (u.d > .35f && h.n.y > -.1f) { sk.p.y += minf(.16f, push + .1f); if (sk.v.y < 0) sk.v.y = 0; on_climb = true; sk.ground = true; } }      // small steps are just walked up
+        if (in && HB && h.n.y > -.2f) { sk.v.y = 4.2f; on_climb = true; }                                                             // hold B to scramble up anything steep
+        sk.p = vmad(sk.p, h.n, push); float o = dot(sk.v, h.n); if (o < 0 && !on_climb) sk.v = vmad(sk.v, h.n, -o); else if (o < 0) { float vy = sk.v.y; sk.v = vmad(sk.v, h.n, -o); sk.v.y = maxf(vy, sk.v.y); }
+    }
+    if (sk.air_t > .12f && !on_climb) sk.ground = false; float s = vlen(V(sk.v.x, 0, sk.v.z)); if (sk.ground) { float o = sk.foot; sk.foot += s * DT * .36f; if ((int)(sk.foot * 2) != (int)(o * 2) && s > 1) sk.ev |= EV_STEP; } sk.spd = s; sk.n = V(0, 1, 0); sk.f = V(sinf(sk.face), 0, cosf(sk.face));
+    if (TAP(B_Y)) step_on();
+}
+
+// ---------------------------------------------------------------- Loud: every line stands up and becomes a rail
+static vec bend(const float (*c)[3], int i, float f) {
+    float o[3]; for (int k = 0; k < 3; k++) { float a = c[i - 1][k], b = c[i][k], d = c[i + 1][k], e = c[i + 2][k]; o[k] = .5f * (2 * b + (d - a) * f + (2 * a - 5 * b + 4 * d - e) * f * f + (3 * b - a - 3 * d + e) * f * f * f); }
+    return V(o[0], o[1], o[2]);
+}
+static void sky_rail(vec a, vec b) { if (n_edge < MAX_EDGE && vlen(vsub(a, b)) > .5f) edges[n_edge++] = (Edge){a, b, E_LINE, 255, 1}; }
+void loud_start(void) {
+    if (sk.loud > 0) return;
+    static const float c[13][3] = {{0, -5.5f, 128}, {3, -5.2f, 150}, {4, -3, 172}, {8, 3, 194}, {0, 10, 216}, {-13, 16, 238}, {-15, 20, 260}, {0, 20, 282}, {14, 15, 304}, {17, 9, 326}, {17, 2, 348}, {4, -3, 372}, {0, -5, 396}};
+    n_edge = n_edge_fixed; vec o = {0}; for (int i = 1; i < 11; i++) for (int k = 0; k < 6; k++) { vec q = bend(c, i, k / 6.f); if (i > 1 || k) sky_rail(o, q); o = q; }
+    for (int i = 0; i < N_LINE; i++) { const Line *l = &lines[i]; if (l->n < 4) continue; int st = l->n > 40 ? 2 : 1; for (int k = st; k < l->n; k += st) { const int16_t *a = l->p[k - st], *b = l->p[k]; float h = 5 + i * 2.5f; sky_rail(V(a[0] / 32.f, a[1] / 32.f + h, a[2] / 32.f), V(b[0] / 32.f, b[1] / 32.f + h, b[2] / 32.f)); } }
+    sky_edge0 = n_edge_fixed; sky_edges = n_edge - n_edge_fixed; sk.loud = 90; sk.loud_in = 0; sk.found_loud = true; world_dirty(); sk.ev |= EV_PILL;
+}
+void loud_stop(void) {
+    if (sk.loud <= 0) return;
+    sk.loud = 0; if (sk.mode == M_GRIND && sk.edge >= n_edge_fixed) to_air(vmul(sk.f, sk.spd)); if (sk.mode == M_WALL) to_air(vmad(sk.v, sk.wall, 2)); sk.n = V(0, 1, 0);
+    n_edge = n_edge_fixed; sky_edges = 0; world_dirty(); pill_i = (pill_i + 1) % N_PILL; pill_on = true;
+}
+
+// ---------------------------------------------------------------- the night guard
+static void guard_step(void) {
+    static const float way[4][2] = {{40, 154}, {108, 154}, {108, 252}, {40, 252}}; static int at; Guard *g = &guard; bool in = sk.p.x > SQUARE.x0 && sk.p.x < SQUARE.x1 && sk.p.z > SQUARE.z0 && sk.p.z < SQUARE.z1; float to_x = way[at][0], to_z = way[at][1], sp = 2.4f;
+    if (g->state == 2) { if ((g->t -= DT) <= 0) { g->state = 0; g->t = 0; } }
+    else if (g->state == 0) { g->t = in ? g->t + DT : maxf(0, g->t - DT * 2); if (g->t > 30 && !LOUD) { g->state = 1; g->t = 0; } }
+    else { to_x = sk.p.x; to_z = sk.p.z; sp = 3.7f; g->t += DT; if (!in || LOUD) { g->state = 0; g->t = 0; } }
+    float dx = to_x - g->p.x, dz = to_z - g->p.z, D = vsqrt(dx * dx + dz * dz);
+    if (g->state == 0 && D < 3) at = (at + 1) & 3;
+    if (g->state == 1 && D < 2.2f && absf(sk.p.y - g->p.y) < 5 && sk.mode != M_AIR) { line_end(false); place(V(29, 0, 204), V(0, 0, 1), sk.mode == M_WALK ? M_WALK : M_ROLL); cam.p = V(29, 3.2f, 197); g->state = 0; g->t = 0; sk.ev |= EV_OUT; return; }
+    g->yaw += wrapf(atan2f(dx, dz) - g->yaw) * .06f; if (D > .5f) { g->p.x += sinf(g->yaw) * sp * DT; g->p.z += cosf(g->yaw) * sp * DT; g->walk += sp * DT * .36f; }
+}
+
+// ---------------------------------------------------------------- one step
+void sim_init(void) { memset(&sk, 0, sizeof sk); sk.mark = V(-21.5f, 0, 100); sk.mark_f = V(0, 0, 1); guard = (Guard){.p = {40, 0, 154}}; place(sk.mark, sk.mark_f, M_ROLL); cam = (Camera){.p = {-21.5f, 3, 93}}; }
+void sim_mark(void) { go_mark(); }
+void sim_step(uint32_t held, uint32_t down) {
+    dn = down; PL = held & B_LEFT; PR = held & B_RIGHT; HU = held & B_UP; HD = held & B_DOWN; HA = held & B_A; HB = held & B_B; HL = held & B_L; HR = held & B_R;
+    float px = absf(sk.p.x - pill_at[pill_i].x) + absf(sk.p.z - pill_at[pill_i].z);
+    if (sk.ask == 1) { if (TAP(B_B)) { sk.ask = -1; pill_on = false; loud_start(); dn = 0; HB = false; } else if (TAP(B_X)) { sk.ask = -1; dn = 0; } else return; }
+    if (sk.ask < 0 && px > 7) sk.ask = 0;
+    if (pill_on && !sk.ask && !LOUD && sk.mode != M_SLAM && px < 2 && absf(sk.p.y - pill_at[pill_i].y) < 3) { sk.ask = 1; return; }
+    if (cheat[C_LOUD]) { if (!LOUD) loud_start(); sk.loud = 90; } else if (LOUD) { sk.loud -= DT; if (sk.loud <= 0) { sk.loud = .001f; loud_stop(); } }
+    sk.loud_in = clampf(sk.loud_in + (LOUD ? DT * .8f : -DT * .8f), 0, 1); sk.last_t = maxf(0, sk.last_t - DT); sk.land_t = maxf(0, sk.land_t - DT * 3);
+    // Select: tap to go back to the marker, hold to set it
+    static float sel; if (held & B_SELECT) { sel += DT; if (sel > .45f && sel < 9 && (sk.mode == M_ROLL || sk.mode == M_WALK) && sk.n.y > .8f) { sk.mark = sk.p; sk.mark_f = sk.f; sk.has_mark = true; sk.ev |= EV_CATCH; sel = 10; } } else { if (sel > 0 && sel < .45f) go_mark(); sel = 0; }
+    world_near(sk.p); world_float = ride == R_BATH;
+    if (TAP(B_Y) && sk.mode == M_ROLL && !HB && sk.n.y > .7f && sk.spd < 9) { step_off(); dn &= ~B_Y; }
+    switch (sk.mode) { case M_ROLL: roll(); break; case M_AIR: air(); break; case M_GRIND: grind(); break; case M_SLAM: slammed(); break; case M_WALK: walk(); break; case M_SWING: swing(); break; case M_WALL: wall(); break; }
+    { vec q = sk.p; sk.p.x = clampf(q.x, -189.5f, 189.5f); sk.p.z = clampf(q.z, -33.8f, WORLD_LEN - 8.3f); if (sk.p.x != q.x) sk.v.x = 0; if (sk.p.z < PIPE_END && sk.p.x * sk.p.x + (sk.p.y + CUT_R - PIPE_R) * (sk.p.y + CUT_R - PIPE_R) > (PIPE_R + 1.4f) * (PIPE_R + 1.4f)) sk.p.z = PIPE_END + .3f; if (sk.p.z != q.z) sk.v.z = 0; }      // the edge of the map
+    { float s = vlen(sk.v); if (s > 60) sk.v = vmul(sk.v, 60 / s); }                       // slow enough that nothing is ever passed through
+    if (sk.in_line) line_point();
+    float X = sk.p.x - cut_x(sk.p.z);
+    if (absf(X) < 17 && flooded(sk.p.z) && sk.p.y < WATER_Y - (ride == R_BATH && sk.mode != M_WALK ? 1.5f : .5f) && sk.p.z > PIPE_END) { line_end(false); sk.ev |= EV_SPLASH; float s = X < 0 ? -1 : 1; place(V(cut_x(sk.p.z) + s * 18.4f, .02f, sk.p.z), V(0, 0, 1), sk.mode == M_WALK ? M_WALK : M_ROLL); }
+    if (sk.p.y < -9 || sk.p.y > 300 || !(sk.p.x > -400 && sk.p.x < 400)) go_mark();                                                       // never leave anyone outside the world
+    // valves: walk up, then roll L to R
+    sk.valve = 0; if (sk.mode == M_WALK) for (int i = 0; i < N_VALVE; i++) { vec d = vsub(sk.p, valve_at[i]); if (valve_open[i] || dot(d, d) > 12) continue; sk.valve = i + 1; static int last; int t = TAP(B_L) ? 1 : TAP(B_R) ? 2 : 0; if (t && t != last) { last = t; sk.valve_u += .1f; sk.ev |= EV_CATCH; if (sk.valve_u >= 1) { valve_open[i] = 1; sk.valve_u = 0; sk.ev |= EV_VALVE; } } }
+    if (!sk.valve) sk.valve_u = 0;
+    guard_step();
+}
+
+// ---------------------------------------------------------------- the camera: low, behind, and slow to panic
+void cam_step(void) {
+    float big = cheat[C_GIANT] ? 2.1f : 1, back = (sk.mode == M_SWING ? 9 : 6.3f) * big + (LOUD ? 1.2f : 0), up = 2.9f * big; vec v = sk.mode == M_AIR || sk.mode == M_SWING || sk.mode == M_WALK || sk.mode == M_SLAM || sk.mode == M_WALL ? sk.v : vmul(sk.f, sk.spd); float s = vsqrt(v.x * v.x + v.z * v.z);
+    if (s > .8f && sk.mode != M_SLAM) { float d = wrapf(atan2f(v.x, v.z) - cam.yaw), rate = minf(3.2f, .5f + s * .4f); if (absf(d) > 2.1f) rate = sk.n.y < .95f || sk.vert ? .35f : sk.mode == M_WALK ? 0 : 1.5f; else if (sk.vert) rate *= .5f; if (sk.mode == M_WALK) rate *= .5f; cam.yaw = wrapf(cam.yaw + d * minf(1, rate * DT)); }
+    if (sk.mode == M_WALK && !sk.valve) cam.yaw += ((HR && !cheat[C_SPIDER] ? 1 : 0) - (HL ? 1 : 0)) * 2.2f * DT;
+    vec to = V(sk.p.x - sinf(cam.yaw) * back, sk.p.y + up, sk.p.z - cosf(cam.yaw) * back); if (sk.vert && sk.p.y > sk.lip) to.y = sk.lip + 1.4f + (sk.p.y - sk.lip) * .55f;
+    cam.p.x += (to.x - cam.p.x) * minf(1, DT * 11); cam.p.z += (to.z - cam.p.z) * minf(1, DT * 11); cam.p.y += (to.y - cam.p.y) * minf(1, DT * 6.5f);
+    Hit h = world_hit(cam.p); if (h.d < .8f && vlen(vsub(cam.p, sk.p)) < 26) cam.p = vmad(cam.p, h.n, .8f - h.d);
+    vec d = V(sk.p.x + sinf(cam.yaw) * 1.5f - cam.p.x, sk.p.y + 1.5f * big - cam.p.y, sk.p.z + cosf(cam.yaw) * 1.5f - cam.p.z); float yaw = atan2f(d.x, d.z), pitch = atan2f(d.y, vsqrt(d.x * d.x + d.z * d.z)); static float lookp; lookp += (clampf(pitch * .8f, -.75f, .6f) - lookp) * minf(1, DT * 9); cam.pitch = lookp; cam.roll += (-sk.lean * .035f - cam.roll) * .1f; cam.look = yaw;
+}
